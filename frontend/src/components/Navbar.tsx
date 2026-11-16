@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ChevronDown,
   Columns2,
+  FilePlus2,
   FileText,
   Home,
+  Images,
   ImagePlus,
+  Layers,
   LogOut,
+  MapPin,
   Menu,
+  ScanSearch,
   Settings,
   ShieldCheck,
   UserRound,
@@ -103,7 +109,22 @@ const Marca = ({
 };
 
 
-const NAV_ITEMS = [
+type IconoNav = typeof Home;
+
+interface NavItem {
+  id: string;
+  label: string;
+  path: string;
+  icon: IconoNav;
+  children?: Array<{
+    label: string;
+    path: string;
+    description: string;
+    icon: IconoNav;
+  }>;
+}
+
+const NAV_ITEMS: NavItem[] = [
   {
     id: 'inicio',
     label: 'Inicio',
@@ -121,12 +142,52 @@ const NAV_ITEMS = [
     label: 'Comparador',
     path: '/comparador',
     icon: Columns2,
+    children: [
+      {
+        label: 'Comparador por lote',
+        path: '/comparador?modo=lote',
+        description: 'Comparar imágenes de un lote completo.',
+        icon: Layers,
+      },
+      {
+        label: 'Comparador por imagen',
+        path: '/comparador?modo=imagenes',
+        description: 'Seleccionar una imagen A y una imagen B.',
+        icon: Images,
+      },
+      {
+        label: 'Comparador por zona',
+        path: '/comparador?modo=zona',
+        description: 'Comparación geográfica por sector.',
+        icon: MapPin,
+      },
+      {
+        label: 'YOLO',
+        path: '/yolo',
+        description: 'Detección automática de cambios sobre la imagen B.',
+        icon: ScanSearch,
+      },
+    ],
   },
   {
     id: 'reportes',
     label: 'Informes',
-    path: '/reportes/nuevo',
+    path: '/reportes',
     icon: FileText,
+    children: [
+      {
+        label: 'Crear formulario base',
+        path: '/reportes/nuevo',
+        description: 'Datos generales que usarán los informes.',
+        icon: FilePlus2,
+      },
+      {
+        label: 'Lista de informes',
+        path: '/reportes',
+        description: 'Revisar y abrir los informes guardados.',
+        icon: FileText,
+      },
+    ],
   },
 ];
 
@@ -136,6 +197,23 @@ export const Navbar = () => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOpenDropdown(null);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const cerrar = (event: PointerEvent) => {
+      const objetivo = event.target as HTMLElement | null;
+      if (!objetivo?.closest('[data-nav-dropdown]')) {
+        setOpenDropdown(null);
+      }
+    };
+
+    document.addEventListener('pointerdown', cerrar);
+    return () => document.removeEventListener('pointerdown', cerrar);
+  }, []);
 
   const handleLogout = async () => {
     setMenuOpen(false);
@@ -169,7 +247,114 @@ export const Navbar = () => {
             <nav className="ml-1 flex h-12 items-center gap-1 rounded-2xl border border-white/5 bg-white/[0.04] p-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = location.pathname.startsWith(item.path);
+                const active = item.children
+                  ? item.children.some(
+                      (child) =>
+                        location.pathname === child.path.split('?')[0],
+                    )
+                  : location.pathname.startsWith(item.path);
+
+                if (item.children) {
+                  return (
+                    <div
+                      key={item.id}
+                      className="relative"
+                      data-nav-dropdown
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenDropdown((actual) =>
+                            actual === item.id ? null : item.id,
+                          )
+                        }
+                        aria-label={item.label}
+                        title={item.label}
+                        aria-haspopup="menu"
+                        aria-expanded={openDropdown === item.id}
+                        className={cn(
+                          'relative flex items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-2.5 text-[10px] font-black uppercase tracking-widest transition-colors sm:px-3',
+                          active
+                            ? 'text-white'
+                            : 'text-white/55 hover:bg-white/[0.04] hover:text-white',
+                        )}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="epa-nav-pill"
+                            className="absolute inset-0 rounded-xl border border-white/10 bg-[#003B5C] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
+                          />
+                        )}
+                        <span className="relative flex items-center gap-2">
+                          <Icon
+                            className={cn(
+                              'h-3.5 w-3.5',
+                              active ? 'text-[#7DD3FC]' : '',
+                            )}
+                          />
+                          <span className="hidden sm:inline">{item.label}</span>
+                          <ChevronDown
+                            className={cn(
+                              'h-3 w-3 transition-transform',
+                              openDropdown === item.id && 'rotate-180',
+                            )}
+                          />
+                        </span>
+                      </button>
+
+                      <AnimatePresence>
+                        {openDropdown === item.id && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                            className={`absolute top-full z-[120] mt-2 w-80 border border-[#7DD3FC]/20 bg-[#003B5C] p-2 text-white shadow-2xl ${
+                              item.id === 'reportes'
+                                ? 'right-0 origin-top-right'
+                                : 'left-0 origin-top-left'
+                            }`}
+                            role="menu"
+                          >
+                            <span
+                              className={`absolute -top-1 h-2 w-2 rotate-45 border-l border-t border-[#7DD3FC]/20 bg-[#003B5C] ${
+                                item.id === 'reportes' ? 'right-5' : 'left-5'
+                              }`}
+                            />
+                            {item.children.map((child) => {
+                              const ChildIcon = child.icon;
+                              return (
+                                <button
+                                  key={child.path}
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenDropdown(null);
+                                    navigate(child.path);
+                                  }}
+                                  className="group flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[#0F766E]/25"
+                                  role="menuitem"
+                                >
+                                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center border border-white/10 bg-white/5 text-[#7DD3FC] transition-colors group-hover:border-[#7DD3FC]/40 group-hover:bg-[#0F766E]/30">
+                                    <ChildIcon className="h-4 w-4" />
+                                  </span>
+                                  <span className="min-w-0">
+                                    <span className="block text-[9px] font-black uppercase tracking-wider text-white">
+                                      {child.label}
+                                    </span>
+                                    <span className="mt-0.5 block text-[9px] font-medium leading-snug text-white/50 group-hover:text-white/75">
+                                      {child.description}
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                }
+
                 return (
                   <NavLink
                     key={item.id}
@@ -297,7 +482,57 @@ export const Navbar = () => {
               <nav className="space-y-1">
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
-                  const active = location.pathname.startsWith(item.path);
+                  const active = item.children
+                    ? item.children.some(
+                        (child) =>
+                          location.pathname === child.path.split('?')[0],
+                      )
+                    : location.pathname.startsWith(item.path);
+
+                  if (item.children) {
+                    return (
+                      <div key={item.id}>
+                        <p
+                          className={cn(
+                            'flex items-center gap-3 px-4 py-2 text-[9px] font-black uppercase tracking-widest',
+                            active ? 'text-[#7DD3FC]' : 'text-white/45',
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          {item.label}
+                        </p>
+                        <div className="space-y-1 pl-3">
+                          {item.children.map((child) => {
+                            const ChildIcon = child.icon;
+                            const childActive =
+                              location.pathname === child.path.split('?')[0];
+                            return (
+                              <button
+                                key={child.path}
+                                type="button"
+                                onClick={() => {
+                                  setMobileOpen(false);
+                                  navigate(child.path);
+                                }}
+                                className={cn(
+                                  'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
+                                  childActive
+                                    ? 'border-[#0F766E]/40 bg-[#0F766E]/20 text-white'
+                                    : 'border-transparent text-white/60 hover:bg-[#0F766E]/15 hover:text-white',
+                                )}
+                              >
+                                <ChildIcon className="h-3.5 w-3.5 text-[#7DD3FC]" />
+                                <span className="text-[9px] font-black uppercase tracking-widest">
+                                  {child.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <button
                       key={item.id}

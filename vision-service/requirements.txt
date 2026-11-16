@@ -1,0 +1,6 @@
+fastapi>=0.116
+uvicorn[standard]>=0.35
+python-multipart>=0.0.20
+ultralytics>=8.4.212
+pillow>=11
+numpy>=1.26

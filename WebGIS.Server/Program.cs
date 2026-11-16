@@ -17,6 +17,14 @@ builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.Services.AddScoped<ComparadorService>();
 builder.Services.AddScoped<IngestaService>();
+builder.Services.AddScoped<YoloService>();
+builder.Services.AddScoped<InformeService>();
+builder.Services.AddHttpClient("yolo", cliente =>
+{
+    cliente.BaseAddress = new Uri(
+        builder.Configuration["Yolo:BaseUrl"] ?? "http://127.0.0.1:5330");
+    cliente.Timeout = TimeSpan.FromMinutes(3);
+});
 builder.Services.AddMemoryCache();
 builder.Services.AddSignalR();
 builder.Services.AddControllers();

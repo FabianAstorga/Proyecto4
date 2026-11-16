@@ -28,3 +28,10 @@ WebGIS.Server/media/
 
 # Build del frontend servido por ASP.NET Core en la demo
 WebGIS.Server/wwwroot/
+
+# Servicio de vision
+vision-service/.venv/
+vision-service/__pycache__/
+vision-service/*.pt
+vision-service/*.ts
+vision-service/runs/

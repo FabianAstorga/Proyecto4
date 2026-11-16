@@ -25,7 +25,13 @@ public static class Extensions
 
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
-            http.AddStandardResilienceHandler();
+            http.AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(4);
+                options.Retry.MaxRetryAttempts = 1;
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(3);
+            });
 
             http.AddServiceDiscovery();
         });

@@ -10,6 +10,9 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
     public DbSet<Sector> Sectores => Set<Sector>();
     public DbSet<Vuelo> Vuelos => Set<Vuelo>();
     public DbSet<Fotografia> Fotografias => Set<Fotografia>();
+    public DbSet<Informe> Informes => Set<Informe>();
+    public DbSet<Incidencia> Incidencias => Set<Incidencia>();
+    public DbSet<InformeIncidencia> InformeIncidencias => Set<InformeIncidencia>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -105,6 +108,72 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
             entity.Property(x => x.FechaCarga)
                 .HasColumnName("fecha_carga")
                 .HasDefaultValueSql("now()");
+        });
+
+        modelBuilder.Entity<Informe>(entity =>
+        {
+            entity.ToTable("informe");
+            entity.HasKey(x => x.IdInforme);
+            entity.Property(x => x.IdInforme)
+                .HasColumnName("id_informe")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.Numero).HasColumnName("numero").HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(x => x.Datos)
+                .HasColumnName("datos")
+                .HasColumnType("jsonb")
+                .IsRequired();
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+            entity.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en");
+
+            entity.HasOne(x => x.Usuario)
+                .WithMany()
+                .HasForeignKey(x => x.IdUsuario);
+
+            entity.HasMany(x => x.Incidencias)
+                .WithOne(x => x.Informe)
+                .HasForeignKey(x => x.IdInforme)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Incidencia>(entity =>
+        {
+            entity.ToTable("incidencia");
+            entity.HasKey(x => x.IdIncidencia);
+            entity.Property(x => x.IdIncidencia)
+                .HasColumnName("id_incidencia")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.CodigoIncidencia)
+                .HasColumnName("codigo_incidencia")
+                .HasMaxLength(30)
+                .IsRequired();
+            entity.Property(x => x.Categoria)
+                .HasColumnName("categoria")
+                .HasMaxLength(60)
+                .IsRequired();
+            entity.Property(x => x.IdSector).HasColumnName("id_sector");
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+
+            entity.HasOne(x => x.Sector)
+                .WithMany()
+                .HasForeignKey(x => x.IdSector);
+        });
+
+        modelBuilder.Entity<InformeIncidencia>(entity =>
+        {
+            entity.ToTable("informe_incidencia");
+            entity.HasKey(x => new { x.IdInforme, x.IdIncidencia });
+            entity.Property(x => x.IdInforme).HasColumnName("id_informe");
+            entity.Property(x => x.IdIncidencia).HasColumnName("id_incidencia");
+
+            entity.HasOne(x => x.Informe)
+                .WithMany(x => x.Incidencias)
+                .HasForeignKey(x => x.IdInforme);
+
+            entity.HasOne(x => x.Incidencia)
+                .WithMany(x => x.Informes)
+                .HasForeignKey(x => x.IdIncidencia);
         });
     }
 }

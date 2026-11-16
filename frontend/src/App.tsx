@@ -7,7 +7,9 @@ import { Inicio } from '@/paginas/Inicio';
 import { Ingesta } from '@/paginas/Ingesta';
 import { IngestaDetalle } from '@/paginas/IngestaDetalle';
 import { Comparador } from '@/paginas/Comparador';
+import { Yolo } from '@/paginas/Yolo';
 import { CrearReporte } from '@/paginas/CrearReporte';
+import { Reportes } from '@/paginas/Reportes';
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -30,6 +32,8 @@ const App = () => (
           <Route path="/ingesta" element={<Ingesta />} />
           <Route path="/ingesta/detalle/:idVuelo" element={<IngestaDetalle />} />
           <Route path="/comparador" element={<Comparador />} />
+          <Route path="/yolo" element={<Yolo />} />
+          <Route path="/reportes" element={<Reportes />} />
           <Route path="/reportes/nuevo" element={<CrearReporte />} />
         </Route>
       </Route>

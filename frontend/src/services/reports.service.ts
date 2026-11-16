@@ -1,49 +1,74 @@
-import type {
-  ComparisonSelection,
-  GeneratedReport,
-  Incident,
-  ReportMeta,
-  SessionUser,
-} from '@/types';
-import { http, sleep, USE_MOCK } from './http';
+import { http } from './http';
 
-export interface CreateReportInput {
-  meta: ReportMeta;
-  incidents: Incident[];
-  comparison: ComparisonSelection | null;
-  includeComparison: boolean;
-  user: SessionUser;
+export interface ReporteDatos {
+  titulo: string;
+  tipo: string;
+  idSector: number;
+  sectorCodigo: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  destinatario: string;
+  elaboradoPor: string;
+  observaciones: string;
+  incluirComparacion: boolean;
+  incidentIds: number[];
+  comparacion?: unknown;
 }
 
-export const reportsService = {
-  async createReport(input: CreateReportInput): Promise<GeneratedReport> {
-    if (USE_MOCK) {
-      await sleep(1100);
-      const now = new Date();
-      const counter = Number(localStorage.getItem('epa_report_counter') ?? '0') + 1;
-      localStorage.setItem('epa_report_counter', String(counter));
-      const numero = `INF-EPA-2026-${String(counter).padStart(3, '0')}`;
-      const sector = input.meta.sectorId
-        .split('-')
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
+export interface IncidenciaResumen {
+  idIncidencia: number;
+  codigoIncidencia: string;
+  categoria: string;
+  sectorCodigo: string;
+}
 
-      return {
-        id: `rep-${now.getTime()}`,
-        numero,
-        createdAt: now.toISOString(),
-        totalIncidencias: input.incidents.length,
-        sector,
-        fileName: `${numero}_${sector.replaceAll(' ', '_')}.pdf`,
-        sizeKb: 780 + input.incidents.length * 96 + (input.includeComparison ? 240 : 0),
-      };
-    }
+export interface InformeResumen {
+  idInforme: number;
+  numero: string;
+  estado: string;
+  titulo: string;
+  tipo: string;
+  sectorCodigo: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  creadoEn: string;
+  totalIncidencias: number;
+}
 
-    return http.post<GeneratedReport>('/api/v1/reportes', {
-      meta: input.meta,
-      incidentIds: input.incidents.map((incident) => incident.id),
-      comparison: input.comparison,
-      includeComparison: input.includeComparison,
-    });
+export interface InformeDetalle {
+  idInforme: number;
+  numero: string;
+  estado: string;
+  creadoEn: string;
+  datos: ReporteDatos;
+  incidencias: IncidenciaResumen[];
+}
+
+export interface GuardarPlantillaInput {
+  titulo: string;
+  tipo: string;
+  idSector: number;
+  fechaDesde: string;
+  fechaHasta: string;
+  destinatario: string;
+  observaciones: string;
+  incluirComparacion: boolean;
+  incidentIds: number[];
+}
+
+export const informesService = {
+  listar: () => http.get<InformeResumen[]>('/api/informes'),
+  listarIncidencias: () => http.get<IncidenciaResumen[]>('/api/incidencias'),
+  obtenerPlantilla: async () => {
+    const resultado = await http.get<InformeDetalle | undefined>(
+      '/api/informes/plantilla',
+    );
+    return resultado ?? null;
   },
+  guardarPlantilla: (datos: GuardarPlantillaInput) =>
+    http.post<InformeDetalle>('/api/informes/plantilla', datos),
+  crear: (comparacion: unknown) =>
+    http.post<InformeDetalle>('/api/informes', { comparacion }),
+  obtener: (idInforme: number) =>
+    http.get<InformeDetalle>(`/api/informes/${idInforme}`),
 };

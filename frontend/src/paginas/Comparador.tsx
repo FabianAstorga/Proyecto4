@@ -29,8 +29,9 @@ import {
   type FotografiaGaleria,
   type VueloResumen,
 } from '@/services/ingesta.service';
+import { informesService } from '@/services/reports.service';
 import type { Capture, SectorId } from '@/types';
-import { saveComparisonSelection } from '@/utils/reportStorage';
+import { ui } from '@/utils/SwalService';
 import { cn } from '@/utils/format';
 
 type ComparadorModo = 'lote' | 'imagenes' | 'zona';
@@ -112,9 +113,12 @@ export const Comparador = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryIdVuelo = searchParams.get('idVuelo');
+  const queryModo = searchParams.get('modo');
+  const modoInicial: ComparadorModo =
+    queryModo === 'imagenes' || queryModo === 'zona' ? queryModo : 'lote';
 
   const [paso, setPaso] = useState<Paso>(1);
-  const [modo, setModo] = useState<ComparadorModo>('lote');
+  const [modo, setModo] = useState<ComparadorModo>(modoInicial);
   const [algoritmo, setAlgoritmo] = useState<AlgoritmoComparador>('precision');
   const [vuelos, setVuelos] = useState<VueloResumen[]>([]);
   const [fotos, setFotos] = useState<FotografiaGaleria[]>([]);
@@ -127,6 +131,18 @@ export const Comparador = () => {
   const [urlProcesada, setUrlProcesada] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
   const [errorProceso, setErrorProceso] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (queryModo !== 'lote' && queryModo !== 'imagenes' && queryModo !== 'zona') {
+      return;
+    }
+
+    setModo(queryModo);
+    setPaso(1);
+    setFotoA(null);
+    setFotoB(null);
+    setUrlProcesada(null);
+  }, [queryModo]);
 
   useEffect(() => {
     let active = true;
@@ -264,16 +280,33 @@ export const Comparador = () => {
     }
   };
 
-  const incluirEnReporte = () => {
+  const incluirEnReporte = async () => {
     if (!comparacion || !capturaA || !capturaProcesada || !sectorId) return;
-    saveComparisonSelection({
-      sectorId,
-      captureAId: capturaA.id,
-      captureBId: capturaProcesada.id,
-      captureADate: capturaA.fecha,
-      captureBDate: capturaProcesada.fecha,
-    });
-    navigate('/reportes/nuevo', { state: { fromComparator: true } });
+
+    try {
+      const informe = await informesService.crear({
+        modulo: 'comparador',
+        algoritmo,
+        imagenA: fotoA?.nombreArchivo ?? capturaA.archivo,
+        imagenB: fotoB?.nombreArchivo ?? capturaProcesada.archivo,
+        capturaA: capturaA.id,
+        capturaB: capturaProcesada.id,
+        fechaA: capturaA.fecha,
+        fechaB: capturaProcesada.fecha,
+        sector: sectorId,
+        resumen: 'Comparación visual de imágenes con detección de cambios.',
+      });
+
+      navigate('/reportes', {
+        state: { abrirInforme: informe.idInforme },
+      });
+    } catch (excepcion) {
+      ui.error(
+        excepcion instanceof Error
+          ? excepcion.message
+          : 'No fue posible generar el informe.',
+      );
+    }
   };
 
   const puedeContinuar =
@@ -693,7 +726,7 @@ export const Comparador = () => {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={incluirEnReporte}
+                        onClick={() => void incluirEnReporte()}
                         disabled={!sectorId}
                         title="Ingresar en reporte"
                         aria-label="Ingresar en reporte"
@@ -712,7 +745,7 @@ export const Comparador = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => navigate('/reportes/nuevo')}
+                        onClick={() => navigate('/reportes')}
                         title="Ir a reportes"
                         aria-label="Ir a reportes"
                         className="grid h-10 w-10 place-items-center border border-slate-200 bg-white text-slate-500 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E]"

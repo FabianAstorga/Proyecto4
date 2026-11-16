@@ -114,7 +114,10 @@ CREATE TABLE informe (
     id_informe bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero     varchar(30) NOT NULL UNIQUE,
     estado     varchar(20) NOT NULL DEFAULT 'GENERANDO',
-    id_usuario bigint NOT NULL REFERENCES usuario(id_usuario)
+    id_usuario bigint NOT NULL REFERENCES usuario(id_usuario),
+    datos      jsonb NOT NULL DEFAULT '{}'::jsonb,
+    creado_en  timestamptz NOT NULL DEFAULT now(),
+    actualizado_en timestamptz NOT NULL DEFAULT now()
 );
 
 -- Relación M:N entre INFORME e INCIDENCIA.
