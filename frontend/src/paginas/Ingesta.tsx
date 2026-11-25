@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ImagePlus, Loader2, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { ModuloButton } from '@/components/ModuloButton';
 import { ModuloHeader } from '@/components/ModuloHeader';
 import { ingestaService, type SectorOption } from '@/services/ingesta.service';
+import { ingestaDraftService } from '@/services/ingestaDraft.service';
+import { ui } from '@/utils/SwalService';
 import { cn } from '@/utils/format';
 
 interface ImagenCargada {
   id: string;
   file: File;
   url: string;
+  esDron: boolean | null;
 }
 
 const nuevoId = () =>
@@ -18,17 +29,44 @@ const nuevoId = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+const detectarImagenDron = async (file: File): Promise<boolean> => {
+  try {
+    const cabecera = await file.slice(0, 1_048_576).text();
+    return /drone-dji:|DroneModel\s*=\s*["']?DJI|(?:tiff|exif):Make\s*=\s*["']?DJI/i.test(
+      cabecera,
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const Ingesta = () => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const borradorInicialRef = useRef(ingestaDraftService.obtener());
   const itemsRef = useRef<ImagenCargada[]>([]);
+  const conservarUrlsRef = useRef(Boolean(borradorInicialRef.current));
   const [gridRef] = useAutoAnimate<HTMLDivElement>();
-  const [items, setItems] = useState<ImagenCargada[]>([]);
+  const [items, setItems] = useState<ImagenCargada[]>(() =>
+    (borradorInicialRef.current?.fotos ?? []).map((foto) => ({
+      id: foto.id,
+      file: foto.file,
+      url: foto.url,
+      esDron: null,
+    })),
+  );
   const [dragging, setDragging] = useState(false);
   const [sectores, setSectores] = useState<SectorOption[]>([]);
-  const [idSector, setIdSector] = useState('');
+  const [idSector, setIdSector] = useState(
+    borradorInicialRef.current
+      ? String(borradorInicialRef.current.idSector)
+      : '',
+  );
   const [cargandoSectores, setCargandoSectores] = useState(true);
-  const [ingresando, setIngresando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [hayBorrador, setHayBorrador] = useState(
+    Boolean(borradorInicialRef.current),
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,21 +104,58 @@ export const Ingesta = () => {
     itemsRef.current = items;
   }, [items]);
 
+  useEffect(() => {
+    const pendientes = items.filter((item) => item.esDron === null);
+    if (pendientes.length === 0) return;
+
+    let active = true;
+    void Promise.all(
+      pendientes.map(async (item) => ({
+        id: item.id,
+        esDron: await detectarImagenDron(item.file),
+      })),
+    ).then((resultados) => {
+      if (!active) return;
+      const detectados = new Map(
+        resultados.map((resultado) => [resultado.id, resultado.esDron]),
+      );
+      setItems((prev) =>
+        prev.map((item) =>
+          detectados.has(item.id)
+            ? { ...item, esDron: detectados.get(item.id) ?? false }
+            : item,
+        ),
+      );
+    });
+
+    return () => {
+      active = false;
+    };
+    // Solo se ejecuta al recuperar un borrador local.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(
     () => () => {
+      if (conservarUrlsRef.current) return;
       itemsRef.current.forEach((item) => URL.revokeObjectURL(item.url));
     },
     [],
   );
 
-  const agregarArchivos = (files: FileList | File[]) => {
-    const next = Array.from(files).map((file) => ({
-      id: nuevoId(),
-      file,
-      url: URL.createObjectURL(file),
-    }));
+  const agregarArchivos = async (files: FileList | File[]) => {
+    const lista = Array.from(files);
+    if (lista.length === 0) return;
 
-    if (next.length === 0) return;
+    const next = await Promise.all(
+      lista.map(async (file) => ({
+        id: nuevoId(),
+        file,
+        url: URL.createObjectURL(file),
+        esDron: await detectarImagenDron(file),
+      })),
+    );
+
     setItems((prev) => [...prev, ...next]);
   };
 
@@ -108,10 +183,10 @@ export const Ingesta = () => {
     });
   };
 
-  const irAlDetalle = async () => {
-    if (items.length === 0 || !idSector || ingresando) return;
+  const guardarLote = async (irAlComparador = false) => {
+    if (items.length === 0 || !idSector || guardando) return;
 
-    setIngresando(true);
+    setGuardando(true);
     setError(null);
 
     try {
@@ -119,30 +194,54 @@ export const Ingesta = () => {
         Number(idSector),
         items.map((item) => item.file),
       );
-      navigate(`/ingesta/detalle/${vuelo.idVuelo}`);
+
+      ingestaDraftService.limpiar();
+      conservarUrlsRef.current = false;
+      setItems([]);
+      setHayBorrador(false);
+      ui.exito(
+        'Lote guardado',
+        `${vuelo.codigoVuelo} · ${vuelo.totalArchivos} imágenes`,
+      );
+
+      if (irAlComparador) {
+        navigate(
+          `/comparador?idVuelo=${vuelo.idVuelo}&modo=lote&paso=1`,
+        );
+      }
     } catch (exception) {
       setError(
         exception instanceof Error
           ? exception.message
-          : 'No fue posible ingresar el lote.',
+          : 'No fue posible guardar el lote.',
       );
     } finally {
-      setIngresando(false);
+      setGuardando(false);
     }
+  };
+
+  const descartarBorrador = () => {
+    ingestaDraftService.limpiar();
+    conservarUrlsRef.current = false;
+    setHayBorrador(false);
+    setItems([]);
+    setError(null);
   };
 
   const manejarSoltar = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    agregarArchivos(event.dataTransfer.files);
+    void agregarArchivos(event.dataTransfer.files);
   };
+
+  const imagenesSinDron = items.filter((item) => item.esDron === false).length;
 
   return (
     <div className="min-h-full bg-white/95">
       <ModuloHeader
         icon={ImagePlus}
         title="Ingesta de imágenes"
-        subtitle="Selecciona o arrastra las imágenes del vuelo para preparar el lote que luego podrás comparar y usar en un informe."
+        subtitle="Selecciona o arrastra las imágenes del vuelo. Puedes guardar el lote sin ir al comparador y cargar más vuelos cuando quieras."
       />
 
       <div className="p-4 md:p-6">
@@ -157,7 +256,7 @@ export const Ingesta = () => {
             id="sector-ingesta"
             value={idSector}
             onChange={(event) => setIdSector(event.target.value)}
-            disabled={cargandoSectores || ingresando}
+            disabled={cargandoSectores}
             className="min-w-[220px] border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-[#003B5C] outline-none transition-colors focus:border-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cargandoSectores && <option value="">Cargando sectores…</option>}
@@ -171,6 +270,47 @@ export const Ingesta = () => {
             ))}
           </select>
         </div>
+
+        {imagenesSinDron > 0 && (
+          <div
+            role="status"
+            className="mb-4 flex items-start gap-3 border border-amber-300 bg-amber-50 px-4 py-3"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-800">
+                Imágenes sin metadatos de dron
+              </p>
+              <p className="mt-1 text-[10px] font-medium text-amber-800">
+                {imagenesSinDron === 1
+                  ? '1 imagen no es una imagen del dron.'
+                  : `${imagenesSinDron} imágenes no son imágenes del dron.`}{' '}
+                Se guardarán igualmente, pero no se usarán metadatos de vuelo
+                para ellas.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {hayBorrador && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border border-amber-200 bg-amber-50 px-4 py-3">
+            <div>
+              <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-800">
+                Borrador local
+              </p>
+              <p className="mt-1 text-[10px] font-medium text-amber-700">
+                Estas imágenes todavía no están guardadas en el sistema. Se mantendrán hasta cerrar o recargar la página.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={descartarBorrador}
+              className="border border-amber-300 bg-white px-3 py-2 text-[8px] font-black uppercase tracking-wider text-amber-800 transition-colors hover:bg-amber-100"
+            >
+              Descartar
+            </button>
+          </div>
+        )}
 
         <div
           role="button"
@@ -207,7 +347,7 @@ export const Ingesta = () => {
             multiple
             className="hidden"
             onChange={(event) => {
-              if (event.target.files) agregarArchivos(event.target.files);
+              if (event.target.files) void agregarArchivos(event.target.files);
               event.target.value = '';
             }}
           />
@@ -244,6 +384,12 @@ export const Ingesta = () => {
                       alt={item.file.name}
                       className="h-full w-full object-cover"
                     />
+
+                    {item.esDron === false && (
+                      <span className="absolute left-2 top-2 z-10 bg-amber-300 px-2 py-1 text-[7px] font-black uppercase tracking-wider text-amber-950 shadow">
+                        No es una imagen del dron
+                      </span>
+                    )}
 
                     <div className="absolute inset-0 flex items-center justify-center gap-2 bg-[#002B45]/60 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                       <button
@@ -284,15 +430,23 @@ export const Ingesta = () => {
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <ModuloButton
-            onClick={() => void irAlDetalle()}
-            disabled={items.length === 0 || !idSector || ingresando}
+            onClick={() => void guardarLote(false)}
+            disabled={items.length === 0 || !idSector || guardando}
           >
-            {ingresando ? (
+            {guardando ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Check className="h-4 w-4" />
             )}
-            {ingresando ? 'Ingresando…' : 'Ingresar'}
+            {guardando ? 'Guardando...' : 'Guardar lote'}
+          </ModuloButton>
+          <ModuloButton
+            variant="secondary"
+            onClick={() => void guardarLote(true)}
+            disabled={items.length === 0 || !idSector || guardando}
+          >
+            <ArrowRight className="h-4 w-4" />
+            Guardar y comparar
           </ModuloButton>
         </div>
 

@@ -22,7 +22,23 @@ public sealed record FotografiaDto(
     long? TamanoBytes,
     int? AnchoPx,
     int? AltoPx,
-    DateTimeOffset FechaCaptura);
+    DateTimeOffset FechaCaptura,
+    string Metadatos,
+    double? Latitud,
+    double? Longitud,
+    double? AltitudAbsoluta,
+    double? AltitudRelativa,
+    double? GimbalYaw,
+    double? GimbalPitch,
+    double? GimbalRoll,
+    string? RtkEstado,
+    double? RtkStdLat,
+    double? RtkStdLon,
+    double? RtkStdHgt,
+    string? ModeloCamara,
+    DateTimeOffset? UtcExposicion,
+    double? GsdCmPx,
+    bool EsImagenDron);
 
 public sealed record FotografiaGaleriaDto(
     long IdFoto,
@@ -35,7 +51,23 @@ public sealed record FotografiaGaleriaDto(
     DateTimeOffset FechaCaptura,
     long IdVuelo,
     string CodigoVuelo,
-    string SectorCodigo);
+    string SectorCodigo,
+    string Metadatos,
+    double? Latitud,
+    double? Longitud,
+    double? AltitudAbsoluta,
+    double? AltitudRelativa,
+    double? GimbalYaw,
+    double? GimbalPitch,
+    double? GimbalRoll,
+    string? RtkEstado,
+    double? RtkStdLat,
+    double? RtkStdLon,
+    double? RtkStdHgt,
+    string? ModeloCamara,
+    DateTimeOffset? UtcExposicion,
+    double? GsdCmPx,
+    bool EsImagenDron);
 
 public sealed record CompararFotosRequest(
     long IdFotoA,

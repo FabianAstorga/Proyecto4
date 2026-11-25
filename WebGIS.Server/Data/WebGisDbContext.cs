@@ -12,6 +12,10 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
     public DbSet<Fotografia> Fotografias => Set<Fotografia>();
     public DbSet<Informe> Informes => Set<Informe>();
     public DbSet<Incidencia> Incidencias => Set<Incidencia>();
+    public DbSet<Categoria> Categorias => Set<Categoria>();
+    public DbSet<Evidencia> Evidencias => Set<Evidencia>();
+    public DbSet<Historial> Historiales => Set<Historial>();
+    public DbSet<ComparacionHistorial> Comparaciones => Set<ComparacionHistorial>();
     public DbSet<InformeIncidencia> InformeIncidencias => Set<InformeIncidencia>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -46,6 +50,10 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
                 .HasColumnName("id_sector")
                 .UseIdentityAlwaysColumn();
             entity.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Descripcion).HasColumnName("descripcion").IsRequired();
+            entity.Property(x => x.Color).HasColumnName("color").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Activo).HasColumnName("activo");
         });
 
         modelBuilder.Entity<Vuelo>(entity =>
@@ -108,6 +116,32 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
             entity.Property(x => x.FechaCarga)
                 .HasColumnName("fecha_carga")
                 .HasDefaultValueSql("now()");
+            entity.Property(x => x.Metadatos)
+                .HasColumnName("metadatos")
+                .HasColumnType("jsonb")
+                .IsRequired();
+            entity.Property(x => x.Latitud).HasColumnName("latitud");
+            entity.Property(x => x.Longitud).HasColumnName("longitud");
+            entity.Property(x => x.AltitudAbsoluta).HasColumnName("altitud_absoluta");
+            entity.Property(x => x.AltitudRelativa).HasColumnName("altitud_relativa");
+            entity.Property(x => x.GimbalYaw).HasColumnName("gimbal_yaw");
+            entity.Property(x => x.GimbalPitch).HasColumnName("gimbal_pitch");
+            entity.Property(x => x.GimbalRoll).HasColumnName("gimbal_roll");
+            entity.Property(x => x.VueloYaw).HasColumnName("vuelo_yaw");
+            entity.Property(x => x.VueloPitch).HasColumnName("vuelo_pitch");
+            entity.Property(x => x.VueloRoll).HasColumnName("vuelo_roll");
+            entity.Property(x => x.RtkEstado).HasColumnName("rtk_estado").HasMaxLength(20);
+            entity.Property(x => x.RtkStdLat).HasColumnName("rtk_std_lat");
+            entity.Property(x => x.RtkStdLon).HasColumnName("rtk_std_lon");
+            entity.Property(x => x.RtkStdHgt).HasColumnName("rtk_std_hgt");
+            entity.Property(x => x.ModeloCamara).HasColumnName("modelo_camara").HasMaxLength(60);
+            entity.Property(x => x.SerialCamara).HasColumnName("serial_camara").HasMaxLength(80);
+            entity.Property(x => x.SerialDron).HasColumnName("serial_dron").HasMaxLength(80);
+            entity.Property(x => x.UtcExposicion).HasColumnName("utc_exposicion");
+            entity.Property(x => x.GsdCmPx).HasColumnName("gsd_cm_px");
+            entity.Property(x => x.EsImagenDron)
+                .HasColumnName("es_imagen_dron")
+                .HasDefaultValue(false);
         });
 
         modelBuilder.Entity<Informe>(entity =>
@@ -126,6 +160,7 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
                 .IsRequired();
             entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
             entity.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en");
+            entity.Property(x => x.RutaPdf).HasColumnName("ruta_pdf").HasMaxLength(500);
 
             entity.HasOne(x => x.Usuario)
                 .WithMany()
@@ -152,12 +187,84 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
                 .HasColumnName("categoria")
                 .HasMaxLength(60)
                 .IsRequired();
+            entity.Property(x => x.IdCategoria).HasColumnName("id_categoria");
+            entity.Property(x => x.Descripcion).HasColumnName("descripcion").IsRequired();
+            entity.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Severidad).HasColumnName("severidad").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Fecha).HasColumnName("fecha");
+            entity.Property(x => x.Latitud).HasColumnName("latitud");
+            entity.Property(x => x.Longitud).HasColumnName("longitud");
             entity.Property(x => x.IdSector).HasColumnName("id_sector");
             entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
 
             entity.HasOne(x => x.Sector)
                 .WithMany()
                 .HasForeignKey(x => x.IdSector);
+            entity.HasOne(x => x.CategoriaEntidad)
+                .WithMany()
+                .HasForeignKey(x => x.IdCategoria);
+            entity.HasMany(x => x.Evidencias)
+                .WithOne(x => x.Incidencia)
+                .HasForeignKey(x => x.IdIncidencia)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Evidencia>(entity =>
+        {
+            entity.ToTable("evidencia");
+            entity.HasKey(x => new { x.IdIncidencia, x.IdFoto, x.Orden });
+            entity.Property(x => x.IdIncidencia).HasColumnName("id_incidencia");
+            entity.Property(x => x.IdFoto).HasColumnName("id_foto");
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(x => x.Orden).HasColumnName("orden");
+            entity.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(20);
+            entity.Property(x => x.FechaAsociacion).HasColumnName("fecha_asociacion");
+
+            entity.HasOne(x => x.Fotografia)
+                .WithMany()
+                .HasForeignKey(x => x.IdFoto);
+        });
+
+        modelBuilder.Entity<Historial>(entity =>
+        {
+            entity.ToTable("historial");
+            entity.HasKey(x => new { x.IdIncidencia, x.FechaCambio });
+            entity.Property(x => x.IdIncidencia).HasColumnName("id_incidencia");
+            entity.Property(x => x.FechaCambio).HasColumnName("fecha_cambio");
+            entity.Property(x => x.EstadoAnterior).HasColumnName("estado_anterior");
+            entity.Property(x => x.EstadoNuevo).HasColumnName("estado_nuevo");
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+
+            entity.HasOne(x => x.Incidencia)
+                .WithMany()
+                .HasForeignKey(x => x.IdIncidencia);
+        });
+
+        modelBuilder.Entity<Categoria>(entity =>
+        {
+            entity.ToTable("categoria");
+            entity.HasKey(x => x.IdCategoria);
+            entity.Property(x => x.IdCategoria)
+                .HasColumnName("id_categoria")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Descripcion).HasColumnName("descripcion").IsRequired();
+            entity.Property(x => x.Color).HasColumnName("color").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Activo).HasColumnName("activo");
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+        });
+
+        modelBuilder.Entity<ComparacionHistorial>(entity =>
+        {
+            entity.ToTable("comparacion");
+            entity.HasKey(x => x.IdComparacion);
+            entity.Property(x => x.IdComparacion)
+                .HasColumnName("id_comparacion")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(x => x.Modulo).HasColumnName("modulo").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Datos).HasColumnName("datos").HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
         });
 
         modelBuilder.Entity<InformeIncidencia>(entity =>

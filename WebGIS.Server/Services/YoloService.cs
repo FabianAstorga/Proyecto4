@@ -215,8 +215,8 @@ public sealed class YoloService(IHttpClientFactory httpClientFactory)
         var resumen = seleccionados.Count switch
         {
             0 => "No se detectaron cambios relevantes en el area analizada.",
-            1 => "Cambio detectado en un sector del patio. Marcado en rojo sobre la imagen B.",
-            _ => "Cambios detectados en varios sectores del patio. Marcados en rojo sobre la imagen B.",
+            1 => "Cambio detectado en un sector del patio. Marcado con un rectángulo punteado sobre la imagen B.",
+            _ => "Cambios detectados en varios sectores del patio. Marcados con rectángulos punteados sobre la imagen B.",
         };
 
         return (seleccionados, resumen);

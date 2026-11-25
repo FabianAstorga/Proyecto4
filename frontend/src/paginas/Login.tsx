@@ -14,8 +14,6 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   EyeOff,
   FileText,
@@ -30,6 +28,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { authService } from '@/services/auth.service';
+import { informesPublicosService } from '@/services/informesPublicos.service';
+import type { InformeDetalle, InformeResumen } from '@/services/reports.service';
 import type { Role } from '@/types';
 import { cn } from '@/utils/format';
 import { ui } from '@/utils/SwalService';
@@ -111,57 +111,85 @@ const Marca = ({
   );
 };
 
-interface ReporteDemo {
-  id: string;
-  titulo: string;
-  sector: string;
-  fecha: string;
-  tipo: string;
-  estado: 'Pendiente' | 'En Gestión' | 'Resuelto';
-  hallazgos: number;
-  imagen: string;
-}
-
-const REPORTES: ReporteDemo[] = [
-  { id: 'INF-EPA-2026-001', titulo: 'Inspección operativa — Patio Norte', sector: 'Patio Norte', fecha: '14 SEP 2026', tipo: 'Inspección periódica', estado: 'Pendiente', hallazgos: 2, imagen: '/mock/aerial-patio-norte-b.svg' },
-  { id: 'INF-EPA-2026-002', titulo: 'Estado de pavimentos — Acceso Vial', sector: 'Acceso Vial', fecha: '14 SEP 2026', tipo: 'Consolidado mensual', estado: 'En Gestión', hallazgos: 1, imagen: '/mock/aerial-acceso-vial-b.svg' },
-  { id: 'INF-EPA-2026-003', titulo: 'Ocupación de bermas — ZEAP Sector C', sector: 'ZEAP Sector C', fecha: '14 SEP 2026', tipo: 'Incidencia crítica', estado: 'Pendiente', hallazgos: 3, imagen: '/mock/aerial-zeap-c-b.svg' },
-  { id: 'INF-EPA-2026-004', titulo: 'Operación de atraque — Muelle 1', sector: 'Muelle 1', fecha: '10 SEP 2026', tipo: 'Inspección periódica', estado: 'Resuelto', hallazgos: 1, imagen: '/mock/aerial-muelle-1-b.svg' },
-  { id: 'INF-EPA-2026-005', titulo: 'Circulación y residuos — Patio Sur', sector: 'Patio Sur', fecha: '12 SEP 2026', tipo: 'Consolidado mensual', estado: 'En Gestión', hallazgos: 2, imagen: '/mock/aerial-patio-sur-b.svg' },
-];
-
-const ESTADO_CLASES: Record<ReporteDemo['estado'], string> = {
-  Pendiente: 'bg-red-50 text-red-700',
-  'En Gestión': 'bg-amber-50 text-amber-800',
-  Resuelto: 'bg-emerald-50 text-emerald-700',
+const ESTADO_CLASES: Record<string, string> = {
+  LISTO: 'bg-emerald-50 text-emerald-700',
+  GENERANDO: 'bg-amber-50 text-amber-800',
+  ERROR: 'bg-red-50 text-red-700',
+  PLANTILLA: 'bg-slate-100 text-slate-600',
 };
 
-const ReporteCard = ({ reporte, active }: { reporte: ReporteDemo; active: boolean }) => (
+const FECHA_REPORTE = new Intl.DateTimeFormat('es-CL', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+
+const formatearFechaReporte = (valor?: string | null) => {
+  if (!valor) return 'Sin fecha';
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime())
+    ? valor.toUpperCase()
+    : FECHA_REPORTE.format(fecha).replace('.', '').toUpperCase();
+};
+
+const ReporteCard = ({
+  reporte,
+  active,
+}: {
+  reporte: InformeResumen;
+  active: boolean;
+}) => (
   <motion.article
     animate={{ scale: active ? 1 : 0.96, opacity: active ? 1 : 0.6 }}
     transition={{ duration: 0.35, ease: 'easeOut' }}
     className="group relative flex h-full flex-col overflow-hidden border border-white/10 bg-white shadow-2xl"
   >
     <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#38BDF8] to-[#34D399]" />
-    <div className="relative h-40 shrink-0 overflow-hidden bg-slate-100 md:h-48">
-      <img src={reporte.imagen} alt={reporte.titulo} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#003B5C]/55 to-transparent" />
-      <span className="absolute left-0 top-0 bg-[#003B5C] px-2.5 py-1.5 text-[8px] font-black uppercase tracking-widest text-white">{reporte.tipo}</span>
-      <span className={cn('absolute right-0 top-0 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-widest', ESTADO_CLASES[reporte.estado])}>{reporte.estado}</span>
+    <div className="relative h-40 shrink-0 overflow-hidden bg-[#003B5C] md:h-48">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.32),transparent_48%),radial-gradient(circle_at_85%_75%,rgba(52,211,153,0.22),transparent_45%)]" />
+      <FileText className="absolute -right-4 -top-4 h-28 w-28 rotate-12 text-white/10" />
+      <span className="absolute left-0 top-0 bg-[#003B5C] px-2.5 py-1.5 text-[8px] font-black uppercase tracking-widest text-white">
+        {reporte.tipo || 'Informe'}
+      </span>
+      <span
+        className={cn(
+          'absolute right-0 top-0 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-widest',
+          ESTADO_CLASES[reporte.estado] ?? 'bg-slate-100 text-slate-600',
+        )}
+      >
+        {reporte.estado}
+      </span>
+      <div className="absolute inset-x-5 bottom-4">
+        <p className="text-[8px] font-black uppercase tracking-[0.22em] text-[#7DD3FC]">
+          EPA · WebGIS
+        </p>
+        <p className="mt-1 line-clamp-1 text-lg font-black uppercase tracking-tight text-white">
+          {reporte.sectorCodigo || 'Sin sector'}
+        </p>
+      </div>
     </div>
     <div className="flex flex-1 flex-col p-5 md:p-6">
       <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">
         <FileText className="h-3.5 w-3.5 text-[#0EA5E9]" />
-        {reporte.id}
+        {reporte.numero}
       </div>
-      <h3 className="mt-2 line-clamp-2 text-xl font-black uppercase leading-tight tracking-tighter text-[#003B5C]">{reporte.titulo}</h3>
+      <h3 className="mt-2 line-clamp-2 text-xl font-black uppercase leading-tight tracking-tighter text-[#003B5C]">
+        {reporte.titulo || 'Informe de inspección'}
+      </h3>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">
-        <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#0EA5E9]" />{reporte.sector}</span>
-        <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-[#0EA5E9]" />{reporte.fecha}</span>
+        <span className="flex items-center gap-1.5">
+          <MapPin className="h-3.5 w-3.5 text-[#0EA5E9]" />
+          {reporte.sectorCodigo || 'Sin sector'}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Calendar className="h-3.5 w-3.5 text-[#0EA5E9]" />
+          {formatearFechaReporte(reporte.fechaHasta || reporte.creadoEn)}
+        </span>
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3">
         <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-slate-500">
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />{reporte.hallazgos} hallazgos
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+          {reporte.totalIncidencias} hallazgos
         </span>
         <Layers3 className="h-4 w-4 text-slate-300 transition-colors group-hover:text-[#0EA5E9]" />
       </div>
@@ -267,6 +295,31 @@ export const Login = () => {
     ],
   );
   const [reportIndex, setReportIndex] = useState(0);
+  const [informesPublicos, setInformesPublicos] = useState<InformeResumen[]>([]);
+  const [informePublico, setInformePublico] = useState<InformeDetalle | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let activo = true;
+    void informesPublicosService
+      .listar()
+      .then((lista) => {
+        if (activo) setInformesPublicos(lista.slice(0, 6));
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  const abrirInformePublico = async (idInforme: number) => {
+    try {
+      setInformePublico(await informesPublicosService.obtener(idInforme));
+    } catch {
+      setInformePublico(null);
+    }
+  };
 
   const onReportSelect = useCallback(() => {
     if (reportsEmblaApi) setReportIndex(reportsEmblaApi.selectedScrollSnap());
@@ -443,38 +496,81 @@ export const Login = () => {
                     Últimos <span className="text-[#0F766E]">reportes</span>
                   </h2>
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => reportsEmblaApi?.scrollPrev()}
-                    aria-label="Reporte anterior"
-                    className="grid h-9 w-9 place-items-center border border-[#003B5C]/15 bg-white/60 text-[#003B5C] transition-colors hover:bg-white hover:text-[#0F766E]"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reportsEmblaApi?.scrollNext()}
-                    aria-label="Reporte siguiente"
-                    className="grid h-9 w-9 place-items-center border border-[#003B5C]/15 bg-white/60 text-[#003B5C] transition-colors hover:bg-white hover:text-[#0F766E]"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+              </div>
+
+              {informesPublicos.length === 0 ? (
+                <div className="border border-[#003B5C]/10 bg-white/60 px-6 py-14 text-center">
+                  <FileText className="mx-auto h-7 w-7 text-slate-300" />
+                  <p className="mt-3 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Aún no hay reportes generados.
+                  </p>
+                </div>
+              ) : (
+                <div className="embla overflow-visible" ref={reportsEmblaRef}>
+                  <div className="flex h-[390px] touch-pan-y items-center md:h-[430px]">
+                    {informesPublicos.slice(0, 5).map((reporte, index) => (
+                      <div
+                        key={reporte.idInforme}
+                        className="min-w-0 flex-[0_0_90%] px-2 md:flex-[0_0_42%] lg:flex-[0_0_35%]"
+                      >
+                        <ReporteCard reporte={reporte} active={index === reportIndex} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="reports-gradient relative h-screen w-full snap-start snap-always overflow-hidden">
+          <div className="relative z-10 flex h-full flex-col justify-center px-5 pb-10 pt-24 md:px-8">
+            <div className="mx-auto w-full max-w-[1500px]">
+              <div className="mb-5">
+                <div>
+                  <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.24em] text-[#0F766E]">
+                    <FileText className="h-3 w-3" />
+                    Informes públicos
+                  </p>
+                  <h2 className="mt-2 text-3xl font-black uppercase leading-none tracking-tighter text-[#003B5C] md:text-5xl">
+                    Informes <span className="text-[#0F766E]">disponibles</span>
+                  </h2>
                 </div>
               </div>
 
-              <div className="embla overflow-visible" ref={reportsEmblaRef}>
-                <div className="flex h-[390px] touch-pan-y items-center md:h-[430px]">
-                  {REPORTES.map((reporte, index) => (
-                    <div
-                      key={reporte.id}
-                      className="min-w-0 flex-[0_0_90%] px-2 md:flex-[0_0_42%] lg:flex-[0_0_35%]"
+              {informesPublicos.length === 0 ? (
+                <div className="border border-[#003B5C]/10 bg-white/60 px-6 py-10 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  No hay informes públicos disponibles.
+                </div>
+              ) : (
+                <div className="grid max-h-[52vh] gap-3 overflow-y-auto pr-1 md:grid-cols-2">
+                  {informesPublicos.map((informe) => (
+                    <button
+                      key={informe.idInforme}
+                      type="button"
+                      onClick={() => void abrirInformePublico(informe.idInforme)}
+                      className="group border border-[#003B5C]/10 bg-white/75 p-4 text-left shadow-sm transition-colors hover:border-[#0F766E]/40 hover:bg-white"
                     >
-                      <ReporteCard reporte={reporte} active={index === reportIndex} />
-                    </div>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-[#0F766E]">
+                          {informe.numero}
+                        </span>
+                        <span className="text-[8px] font-black uppercase tracking-wider text-slate-400">
+                          {new Date(informe.creadoEn).toLocaleDateString('es-CL')}
+                        </span>
+                      </span>
+                      <span className="mt-2 block text-sm font-black uppercase tracking-tight text-[#003B5C]">
+                        {informe.titulo || 'Informe de inspección'}
+                      </span>
+                      <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        <span>{informe.tipo || 'Informe'}</span>
+                        <span>{informe.sectorCodigo || 'Sin sector'}</span>
+                        <span>{informe.totalIncidencias} hallazgos</span>
+                      </span>
+                    </button>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </section>
@@ -495,27 +591,29 @@ export const Login = () => {
             showSubtitle={false}
           />
 
-          <button
-            type="button"
-            onClick={toggleLogin}
-            aria-expanded={isLoginOpen}
-            aria-controls="login-panel"
-            className={cn(
-              'flex items-center gap-2 border px-4 py-2.5 text-xs font-bold transition-all',
-              isLoginOpen
-                ? 'border-[#003B5C]/15 bg-[#003B5C] text-white hover:bg-[#002B45]'
-                : isReportsSection
-                  ? 'border-[#003B5C]/20 bg-white/70 text-[#003B5C] backdrop-blur-md hover:bg-white'
-                  : 'border-white/20 bg-white/10 text-white backdrop-blur-md hover:bg-white/20',
-            )}
-          >
-            {isLoginOpen ? (
-              <X className="h-4 w-4" />
-            ) : (
-              <UserRound className="h-4 w-4" />
-            )}
-            {isLoginOpen ? 'Cerrar' : 'Acceder'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLogin}
+              aria-expanded={isLoginOpen}
+              aria-controls="login-panel"
+              className={cn(
+                'flex items-center gap-2 border px-4 py-2.5 text-xs font-bold transition-all',
+                isLoginOpen
+                  ? 'border-[#003B5C]/15 bg-[#003B5C] text-white hover:bg-[#002B45]'
+                  : isReportsSection
+                    ? 'border-[#003B5C]/20 bg-white/70 text-[#003B5C] backdrop-blur-md hover:bg-white'
+                    : 'border-white/20 bg-white/10 text-white backdrop-blur-md hover:bg-white/20',
+              )}
+            >
+              {isLoginOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <UserRound className="h-4 w-4" />
+              )}
+              {isLoginOpen ? 'Cerrar' : 'Acceder'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -791,6 +889,87 @@ export const Login = () => {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {informePublico && (
+        <div className="fixed inset-0 z-[180] flex items-start justify-center overflow-y-auto bg-black/65 p-4 pt-20 backdrop-blur-sm">
+          <button
+            type="button"
+            aria-label="Cerrar informe"
+            onClick={() => setInformePublico(null)}
+            className="absolute inset-0 cursor-default"
+          />
+          <article className="relative z-10 w-full max-w-3xl border border-white/20 bg-white text-slate-800 shadow-2xl">
+            <header className="flex items-start justify-between bg-[#003B5C] px-5 py-4 text-white">
+              <div>
+                <p className="text-[8px] font-black uppercase tracking-[0.2em] text-[#7DD3FC]">
+                  Informe público
+                </p>
+                <h2 className="mt-1 text-xl font-black uppercase tracking-tight">
+                  {informePublico.numero}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInformePublico(null)}
+                aria-label="Cerrar"
+                className="grid h-8 w-8 place-items-center border border-white/20 text-white/70 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="space-y-4 p-5">
+              <div>
+                <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
+                  Título
+                </p>
+                <p className="mt-1 text-base font-black uppercase tracking-tight text-[#003B5C]">
+                  {informePublico.datos.titulo || 'Informe de inspección'}
+                </p>
+              </div>
+              <div className="grid gap-3 border border-slate-200 bg-slate-50 p-3 text-[10px] md:grid-cols-2">
+                <p><span className="font-black text-slate-400">TIPO: </span>{informePublico.datos.tipo || '—'}</p>
+                <p><span className="font-black text-slate-400">SECTOR: </span>{informePublico.datos.sectorCodigo || '—'}</p>
+                <p><span className="font-black text-slate-400">DESDE: </span>{informePublico.datos.fechaDesde || '—'}</p>
+                <p><span className="font-black text-slate-400">HASTA: </span>{informePublico.datos.fechaHasta || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
+                  Observaciones
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-xs font-medium leading-relaxed text-slate-600">
+                  {informePublico.datos.observaciones || 'Sin observaciones.'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
+                  Hallazgos
+                </p>
+                {informePublico.incidencias.length === 0 ? (
+                  <p className="mt-1 text-[10px] font-medium text-slate-400">
+                    Sin hallazgos asociados.
+                  </p>
+                ) : (
+                  <div className="mt-2 grid gap-2 md:grid-cols-2">
+                    {informePublico.incidencias.map((incidencia) => (
+                      <div
+                        key={incidencia.idIncidencia}
+                        className="border border-slate-200 bg-white px-3 py-2"
+                      >
+                        <p className="text-[9px] font-black uppercase tracking-wider text-[#003B5C]">
+                          {incidencia.codigoIncidencia}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-medium text-slate-500">
+                          {incidencia.categoria} · {incidencia.sectorCodigo}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </article>
+        </div>
+      )}
     </div>
   );
 };

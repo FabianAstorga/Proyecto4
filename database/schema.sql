@@ -19,7 +19,23 @@ SET search_path TO epa, public;
 CREATE TABLE sector (
     id_sector bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     codigo    varchar(30) NOT NULL UNIQUE,
+    nombre    varchar(120) NOT NULL DEFAULT '',
+    descripcion text NOT NULL DEFAULT '',
+    color     varchar(20) NOT NULL DEFAULT '#0F766E',
+    activo    boolean NOT NULL DEFAULT true,
     geom      geometry(MultiPolygon, 4326)
+);
+
+-- ----------------------------------------------------------------------------
+-- CATEGORIA
+-- ----------------------------------------------------------------------------
+CREATE TABLE categoria (
+    id_categoria bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre       varchar(80) NOT NULL UNIQUE,
+    descripcion  text NOT NULL DEFAULT '',
+    color        varchar(20) NOT NULL DEFAULT '#0EA5E9',
+    activo       boolean NOT NULL DEFAULT true,
+    creado_en    timestamptz NOT NULL DEFAULT now()
 );
 
 -- ----------------------------------------------------------------------------
@@ -66,7 +82,28 @@ CREATE TABLE fotografia (
     ancho_px       integer CHECK (ancho_px > 0),
     alto_px        integer CHECK (alto_px > 0),
     hash_sha256    char(64),
-    fecha_carga    timestamptz NOT NULL DEFAULT now()
+    fecha_carga    timestamptz NOT NULL DEFAULT now(),
+    metadatos      jsonb NOT NULL DEFAULT '{}'::jsonb,
+    latitud        double precision,
+    longitud       double precision,
+    altitud_absoluta double precision,
+    altitud_relativa double precision,
+    gimbal_yaw     double precision,
+    gimbal_pitch   double precision,
+    gimbal_roll    double precision,
+    vuelo_yaw      double precision,
+    vuelo_pitch    double precision,
+    vuelo_roll     double precision,
+    rtk_estado     varchar(20),
+    rtk_std_lat    double precision,
+    rtk_std_lon    double precision,
+    rtk_std_hgt    double precision,
+    modelo_camara  varchar(60),
+    serial_camara  varchar(80),
+    serial_dron    varchar(80),
+    utc_exposicion timestamptz,
+    gsd_cm_px      double precision,
+    es_imagen_dron boolean NOT NULL DEFAULT false
 );
 
 -- ----------------------------------------------------------------------------
@@ -76,7 +113,14 @@ CREATE TABLE incidencia (
     id_incidencia     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     codigo_incidencia varchar(30) NOT NULL UNIQUE,
     categoria         varchar(60) NOT NULL,
-    ubicacion         geometry(Point, 4326) NOT NULL,
+    id_categoria      bigint REFERENCES categoria(id_categoria),
+    descripcion       text NOT NULL DEFAULT '',
+    estado            varchar(20) NOT NULL DEFAULT 'Pendiente',
+    severidad         varchar(20) NOT NULL DEFAULT 'Media',
+    fecha             timestamptz NOT NULL DEFAULT now(),
+    ubicacion         geometry(Point, 4326),
+    latitud           double precision,
+    longitud          double precision,
     id_sector         bigint NOT NULL REFERENCES sector(id_sector),
     id_usuario        bigint NOT NULL REFERENCES usuario(id_usuario)
 );
@@ -117,7 +161,8 @@ CREATE TABLE informe (
     id_usuario bigint NOT NULL REFERENCES usuario(id_usuario),
     datos      jsonb NOT NULL DEFAULT '{}'::jsonb,
     creado_en  timestamptz NOT NULL DEFAULT now(),
-    actualizado_en timestamptz NOT NULL DEFAULT now()
+    actualizado_en timestamptz NOT NULL DEFAULT now(),
+    ruta_pdf   varchar(500)
 );
 
 -- Relación M:N entre INFORME e INCIDENCIA.
@@ -125,4 +170,12 @@ CREATE TABLE informe_incidencia (
     id_informe    bigint NOT NULL REFERENCES informe(id_informe) ON DELETE CASCADE,
     id_incidencia bigint NOT NULL REFERENCES incidencia(id_incidencia) ON DELETE RESTRICT,
     PRIMARY KEY (id_informe, id_incidencia)
+);
+
+CREATE TABLE comparacion (
+    id_comparacion bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_usuario bigint NOT NULL REFERENCES usuario(id_usuario),
+    modulo varchar(20) NOT NULL,
+    datos jsonb NOT NULL DEFAULT '{}'::jsonb,
+    creado_en timestamptz NOT NULL DEFAULT now()
 );

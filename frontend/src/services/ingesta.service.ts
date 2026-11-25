@@ -14,6 +14,22 @@ export interface FotografiaDetalle {
   anchoPx: number | null;
   altoPx: number | null;
   fechaCaptura: string;
+  metadatos?: string;
+  latitud?: number | null;
+  longitud?: number | null;
+  altitudAbsoluta?: number | null;
+  altitudRelativa?: number | null;
+  gimbalYaw?: number | null;
+  gimbalPitch?: number | null;
+  gimbalRoll?: number | null;
+  rtkEstado?: string | null;
+  rtkStdLat?: number | null;
+  rtkStdLon?: number | null;
+  rtkStdHgt?: number | null;
+  modeloCamara?: string | null;
+  utcExposicion?: string | null;
+  gsdCmPx?: number | null;
+  esImagenDron: boolean;
 }
 
 export interface FotografiaGaleria extends FotografiaDetalle {
@@ -21,6 +37,7 @@ export interface FotografiaGaleria extends FotografiaDetalle {
   idVuelo: number;
   codigoVuelo: string;
   sectorCodigo: string;
+  archivo?: File;
 }
 
 export interface VueloResumen {

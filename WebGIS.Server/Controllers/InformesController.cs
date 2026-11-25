@@ -9,7 +9,9 @@ namespace WebGIS.Server.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/informes")]
-public sealed class InformesController(InformeService informeService) : ControllerBase
+public sealed class InformesController(
+    InformeService informeService,
+    InformePdfService informePdfService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<InformeResumenDto>>> Listar(
@@ -18,49 +20,9 @@ public sealed class InformesController(InformeService informeService) : Controll
         return Ok(await informeService.ListarInformesAsync(cancellationToken));
     }
 
-    [HttpGet("plantilla")]
-    public async Task<ActionResult<InformeDetalleDto>> ObtenerPlantilla(
-        CancellationToken cancellationToken)
-    {
-        if (!TryObtenerUsuario(out var idUsuario))
-        {
-            return Unauthorized();
-        }
-
-        var plantilla = await informeService.ObtenerPlantillaAsync(
-            idUsuario,
-            cancellationToken);
-
-        return plantilla is null ? NoContent() : Ok(plantilla);
-    }
-
-    [HttpPost("plantilla")]
-    public async Task<ActionResult<InformeDetalleDto>> GuardarPlantilla(
-        [FromBody] GuardarPlantillaRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!TryObtenerUsuario(out var idUsuario))
-        {
-            return Unauthorized();
-        }
-
-        try
-        {
-            return Ok(await informeService.GuardarPlantillaAsync(
-                idUsuario,
-                User.Identity?.Name ?? "Usuario",
-                request,
-                cancellationToken));
-        }
-        catch (InformeValidacionException exception)
-        {
-            return BadRequest(new { detail = exception.Message });
-        }
-    }
-
     [HttpPost]
     public async Task<ActionResult<InformeDetalleDto>> Crear(
-        [FromBody] CrearInformeRequest? request,
+        [FromBody] CrearInformeRequest request,
         CancellationToken cancellationToken)
     {
         if (!TryObtenerUsuario(out var idUsuario))
@@ -72,7 +34,8 @@ public sealed class InformesController(InformeService informeService) : Controll
         {
             var informe = await informeService.CrearInformeAsync(
                 idUsuario,
-                request?.Comparacion,
+                User.Identity?.Name ?? "Usuario",
+                request,
                 cancellationToken);
 
             return CreatedAtAction(nameof(Obtener), new { id = informe.IdInforme }, informe);
@@ -90,6 +53,22 @@ public sealed class InformesController(InformeService informeService) : Controll
     {
         var informe = await informeService.ObtenerInformeAsync(id, cancellationToken);
         return informe is null ? NotFound() : Ok(informe);
+    }
+
+    [HttpGet("{id:long}/pdf")]
+    public async Task<IActionResult> DescargarPdf(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var archivo = await informePdfService.ObtenerAsync(id, cancellationToken);
+            return File(archivo, "application/pdf", $"informe-{id}.pdf");
+        }
+        catch (InformeValidacionException exception)
+        {
+            return NotFound(new { detail = exception.Message });
+        }
     }
 
     private bool TryObtenerUsuario(out long idUsuario) =>

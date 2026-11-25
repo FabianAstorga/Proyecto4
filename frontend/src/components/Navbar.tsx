@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -6,6 +6,7 @@ import {
   Columns2,
   FilePlus2,
   FileText,
+  History,
   Home,
   Images,
   ImagePlus,
@@ -138,6 +139,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: ImagePlus,
   },
   {
+    id: 'administracion',
+    label: 'Admin',
+    path: '/administracion',
+    icon: Settings,
+  },
+  {
     id: 'comparador',
     label: 'Comparador',
     path: '/comparador',
@@ -146,7 +153,7 @@ const NAV_ITEMS: NavItem[] = [
       {
         label: 'Comparador por lote',
         path: '/comparador?modo=lote',
-        description: 'Comparar imágenes de un lote completo.',
+        description: 'Comparar imÃ¡genes de un lote completo.',
         icon: Layers,
       },
       {
@@ -158,14 +165,20 @@ const NAV_ITEMS: NavItem[] = [
       {
         label: 'Comparador por zona',
         path: '/comparador?modo=zona',
-        description: 'Comparación geográfica por sector.',
+        description: 'ComparaciÃ³n geogrÃ¡fica por sector.',
         icon: MapPin,
       },
       {
         label: 'YOLO',
-        path: '/yolo',
-        description: 'Detección automática de cambios sobre la imagen B.',
+        path: '/comparador?modo=imagenes&metodo=yolo&paso=2',
+        description: 'DetecciÃ³n automÃ¡tica de cambios sobre la imagen B.',
         icon: ScanSearch,
+      },
+      {
+        label: 'Historial de comparaciones',
+        path: '/comparaciones',
+        description: 'Consulta las comparaciones realizadas.',
+        icon: History,
       },
     ],
   },
@@ -176,9 +189,9 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileText,
     children: [
       {
-        label: 'Crear formulario base',
+        label: 'Crear desde comparador',
         path: '/reportes/nuevo',
-        description: 'Datos generales que usarán los informes.',
+        description: 'Crear un informe con los datos de la comparacion.',
         icon: FilePlus2,
       },
       {
@@ -198,6 +211,9 @@ export const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const items = NAV_ITEMS.filter(
+    (item) => item.id !== 'administracion' || user?.rol === 'Admin',
+  );
 
   useEffect(() => {
     setOpenDropdown(null);
@@ -245,7 +261,7 @@ export const Navbar = () => {
             </button>
 
             <nav className="ml-1 flex h-12 items-center gap-1 rounded-2xl border border-white/5 bg-white/[0.04] p-1">
-              {NAV_ITEMS.map((item) => {
+              {items.map((item) => {
                 const Icon = item.icon;
                 const active = item.children
                   ? item.children.some(
@@ -395,7 +411,7 @@ export const Navbar = () => {
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-[8px] font-bold uppercase tracking-[0.16em] text-[#7DD3FC]/70">
                   <ShieldCheck className="h-2.5 w-2.5" />
-                  {roleLabel(user?.rol)} · EPA
+                  {roleLabel(user?.rol)} Â· EPA
                 </p>
               </div>
             </div>
@@ -425,7 +441,7 @@ export const Navbar = () => {
                     <span className="absolute -top-1 right-3 h-2 w-2 rotate-45 border-l border-t border-[#7DD3FC]/20 bg-[#003B5C]" />
                     <div className="border-b border-white/10 px-3 py-3">
                       <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-[#7DD3FC]">
-                        <UserRound className="h-3 w-3" /> Sesión activa
+                        <UserRound className="h-3 w-3" /> SesiÃ³n activa
                       </p>
                       <p className="mt-2 text-xs font-black uppercase tracking-tight text-white">
                         {user?.nombre}
@@ -444,7 +460,7 @@ export const Navbar = () => {
                       role="menuitem"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Cerrar sesión
+                      Cerrar sesiÃ³n
                     </button>
                   </motion.div>
                 )}
@@ -455,7 +471,7 @@ export const Navbar = () => {
               type="button"
               onClick={() => setMobileOpen((open) => !open)}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 lg:hidden"
-              aria-label="Abrir menú"
+              aria-label="Abrir menÃº"
               aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -476,11 +492,11 @@ export const Navbar = () => {
                   {user?.nombre ?? 'Invitado'}
                 </p>
                 <p className="mt-1 text-[9px] font-black uppercase tracking-widest text-[#7DD3FC]">
-                  {roleLabel(user?.rol)} · EPA
+                  {roleLabel(user?.rol)} Â· EPA
                 </p>
               </div>
               <nav className="space-y-1">
-                {NAV_ITEMS.map((item) => {
+                {items.map((item) => {
                   const Icon = item.icon;
                   const active = item.children
                     ? item.children.some(
@@ -560,7 +576,7 @@ export const Navbar = () => {
                 className="mt-3 flex w-full items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-[10px] font-black uppercase tracking-widest text-red-300"
               >
                 <LogOut className="h-4 w-4" />
-                Cerrar sesión
+                Cerrar sesiÃ³n
               </button>
             </motion.div>
           )}

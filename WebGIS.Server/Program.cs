@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +19,12 @@ builder.Services.AddScoped<ComparadorService>();
 builder.Services.AddScoped<IngestaService>();
 builder.Services.AddScoped<YoloService>();
 builder.Services.AddScoped<InformeService>();
+builder.Services.AddScoped<AdministracionService>();
+builder.Services.AddScoped<IncidenciaService>();
+builder.Services.AddScoped<InformePdfService>();
+builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<UsuarioAdminService>();
+builder.Services.AddScoped<ComparacionHistorialService>();
 builder.Services.AddHttpClient("yolo", cliente =>
 {
     cliente.BaseAddress = new Uri(
@@ -44,7 +50,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "EPA WebGIS API",
         Version = "v1",
-        Description = "API del sistema de monitoreo e inspección EPA/ZEAP.",
+        Description = "API del sistema de monitoreo e inspecciÃ³n EPA/ZEAP.",
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -75,7 +81,7 @@ builder.Services.AddDbContext<WebGisDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
-    ?? throw new InvalidOperationException("Falta la configuración Jwt.");
+    ?? throw new InvalidOperationException("Falta la configuraciÃ³n Jwt.");
 
 if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
 {
@@ -157,7 +163,7 @@ if (app.Environment.IsDevelopment())
     {
         logger.LogWarning(
             exception,
-            "No se pudieron sembrar los usuarios demo. Revisa la conexión y el schema epa.");
+            "No se pudieron sembrar los usuarios demo. Revisa la conexiÃ³n y el schema epa.");
     }
 }
 

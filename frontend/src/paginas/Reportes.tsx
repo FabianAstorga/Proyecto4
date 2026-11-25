@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   FilePlus2,
   FileText,
   MapPin,
+  RefreshCw,
+  Search,
   X,
 } from 'lucide-react';
 import { ModuloButton } from '@/components/ModuloButton';
@@ -15,6 +20,9 @@ import {
   type InformeDetalle,
   type InformeResumen,
 } from '@/services/reports.service';
+import { ui } from '@/utils/SwalService';
+
+const POR_PAGINA = 6;
 
 export const Reportes = () => {
   const navigate = useNavigate();
@@ -24,13 +32,53 @@ export const Reportes = () => {
   const [error, setError] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<InformeDetalle | null>(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [busqueda, setBusqueda] = useState('');
+  const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [sectorFiltro, setSectorFiltro] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [descargando, setDescargando] = useState(false);
+  const [descargandoId, setDescargandoId] = useState<number | null>(null);
+  const estadosConocidos = useRef<Map<number, string>>(new Map());
+
+  const cargar = async (notificar = false) => {
+    try {
+      const lista = await informesService.listar();
+      if (notificar) {
+        for (const informe of lista) {
+          const anterior = estadosConocidos.current.get(informe.idInforme);
+          if (anterior && anterior !== 'LISTO' && informe.estado === 'LISTO') {
+            ui.exito('Informe listo', informe.numero);
+          }
+        }
+      }
+      estadosConocidos.current = new Map(
+        lista.map((informe) => [informe.idInforme, informe.estado]),
+      );
+      setInformes(lista);
+      setError(null);
+    } catch (excepcion) {
+      if (!notificar) {
+        setError(
+          excepcion instanceof Error
+            ? excepcion.message
+            : 'No fue posible cargar los informes.',
+        );
+      }
+    } finally {
+      if (!notificar) setCargando(false);
+    }
+  };
 
   useEffect(() => {
     let activo = true;
-    informesService
+    void informesService
       .listar()
       .then((lista) => {
-        if (activo) setInformes(lista);
+        if (!activo) return;
+        estadosConocidos.current = new Map(
+          lista.map((informe) => [informe.idInforme, informe.estado]),
+        );
+        setInformes(lista);
       })
       .catch((excepcion) => {
         if (activo) {
@@ -45,10 +93,20 @@ export const Reportes = () => {
         if (activo) setCargando(false);
       });
 
+    const intervalo = window.setInterval(() => {
+      if (activo) void cargar(true);
+    }, 10000);
+
     return () => {
       activo = false;
+      window.clearInterval(intervalo);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setPagina(1);
+  }, [busqueda, estadoFiltro, sectorFiltro]);
 
   useEffect(() => {
     const id = (location.state as { abrirInforme?: number } | null)?.abrirInforme;
@@ -72,6 +130,79 @@ export const Reportes = () => {
     }
   };
 
+  const descargar = async () => {
+    if (!detalle || descargando) return;
+    setDescargando(true);
+    try {
+      const archivo = await informesService.descargarPdf(detalle.idInforme);
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `${detalle.numero}.pdf`;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    } catch (excepcion) {
+      ui.error(
+        excepcion instanceof Error
+          ? excepcion.message
+          : 'No fue posible descargar el PDF.',
+      );
+    } finally {
+      setDescargando(false);
+    }
+  };
+
+  const descargarInforme = async (informe: InformeResumen) => {
+    if (descargandoId !== null) return;
+    setDescargandoId(informe.idInforme);
+
+    try {
+      const archivo = await informesService.descargarPdf(informe.idInforme);
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `${informe.numero}.pdf`;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    } catch (excepcion) {
+      ui.error(
+        excepcion instanceof Error
+          ? excepcion.message
+          : 'No fue posible descargar el PDF.',
+      );
+    } finally {
+      setDescargandoId(null);
+    }
+  };
+
+  const sectoresDisponibles = Array.from(
+    new Set(informes.map((informe) => informe.sectorCodigo).filter(Boolean)),
+  ).sort();
+
+  const filtrados = informes.filter((informe) => {
+    const texto = busqueda.trim().toLowerCase();
+    const coincideTexto =
+      !texto ||
+      informe.numero.toLowerCase().includes(texto) ||
+      informe.titulo.toLowerCase().includes(texto) ||
+      informe.tipo.toLowerCase().includes(texto) ||
+      informe.sectorCodigo.toLowerCase().includes(texto);
+    const coincideEstado = !estadoFiltro || informe.estado === estadoFiltro;
+    const coincideSector = !sectorFiltro || informe.sectorCodigo === sectorFiltro;
+    return coincideTexto && coincideEstado && coincideSector;
+  });
+
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const visibles = filtrados.slice(
+    (paginaActual - 1) * POR_PAGINA,
+    paginaActual * POR_PAGINA,
+  );
+
+  const cambiarPagina = (siguiente: number) => {
+    setPagina(Math.min(Math.max(1, siguiente), totalPaginas));
+  };
+
   return (
     <div className="min-h-full bg-white/95">
       <ModuloHeader
@@ -88,12 +219,12 @@ export const Reportes = () => {
                 Bandeja de informes
               </p>
               <p className="mt-1 text-[10px] font-medium text-slate-400">
-                Los informes se generan desde el comparador o desde YOLO usando el formulario base.
+                Los informes se crean desde el comparador y quedan disponibles para descargar en PDF.
               </p>
             </div>
-            <ModuloButton onClick={() => navigate('/reportes/nuevo')}>
+            <ModuloButton onClick={() => navigate('/comparador')}>
               <FilePlus2 className="h-4 w-4" />
-              Formulario base
+              Crear informe
             </ModuloButton>
           </header>
 
@@ -103,69 +234,157 @@ export const Reportes = () => {
             </div>
           )}
 
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <label className="relative min-w-52 flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={busqueda}
+                onChange={(event) => setBusqueda(event.target.value)}
+                placeholder="Buscar por número, título o sector..."
+                className="w-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs font-medium text-slate-700 outline-none focus:border-[#0F766E]"
+              />
+            </label>
+            <select
+              value={estadoFiltro}
+              onChange={(event) => setEstadoFiltro(event.target.value)}
+              className="border border-slate-200 bg-white px-2.5 py-2 text-[9px] font-black uppercase tracking-wider text-slate-600 outline-none focus:border-[#0F766E]"
+            >
+              <option value="">Todos los estados</option>
+              <option value="LISTO">Listo</option>
+              <option value="GENERANDO">Generando</option>
+              <option value="ERROR">Error</option>
+            </select>
+            <select
+              value={sectorFiltro}
+              onChange={(event) => setSectorFiltro(event.target.value)}
+              className="border border-slate-200 bg-white px-2.5 py-2 text-[9px] font-black uppercase tracking-wider text-slate-600 outline-none focus:border-[#0F766E]"
+            >
+              <option value="">Todos los sectores</option>
+              {sectoresDisponibles.map((sector) => (
+                <option key={sector} value={sector}>
+                  {sector}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void cargar()}
+              className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-2 text-[8px] font-black uppercase tracking-wider text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Actualizar
+            </button>
+          </div>
+
           {cargando ? (
             <div className="px-6 py-14 text-center text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
               Cargando informes...
             </div>
-          ) : informes.length === 0 ? (
+          ) : filtrados.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <p className="text-sm font-black uppercase tracking-tight text-[#003B5C]">
-                Aún no hay informes generados
+                {informes.length === 0
+                  ? 'Aún no hay informes generados'
+                  : 'No hay informes que coincidan con el filtro'}
               </p>
               <p className="mx-auto mt-2 max-w-md text-xs font-medium leading-relaxed text-slate-400">
-                Primero guarda el formulario base y luego genera un informe desde el comparador o YOLO.
+                {informes.length === 0
+                  ? 'Crea un informe desde una comparación para comenzar.'
+                  : 'Prueba con otro texto, estado o sector.'}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {informes.map((informe) => (
-                <button
+              {visibles.map((informe) => (
+                <div
                   key={informe.idInforme}
-                  type="button"
-                  onClick={() => void abrirDetalle(informe.idInforme)}
-                  className="group grid w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-sky-50 hover:shadow-[inset_3px_0_0_#0F766E] md:grid-cols-[100px_1fr_auto]"
+                  className="group flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-sky-50 hover:shadow-[inset_3px_0_0_#0F766E] md:flex-row md:items-center"
                 >
-                  <div className="flex items-center gap-2 md:block">
-                    <span className="text-[9px] font-black uppercase tracking-[0.14em] text-[#0F766E]">
-                      {informe.numero}
-                    </span>
-                    <span className="mt-1 inline-flex items-center gap-1 border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-700">
-                      <CheckCircle2 className="h-2.5 w-2.5" />
-                      {informe.estado}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-black uppercase tracking-tight text-[#003B5C]">
-                      {informe.titulo || 'Informe sin título'}
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <FileText className="h-3 w-3 text-[#0EA5E9]" />
-                        {informe.tipo || 'Sin tipo'}
+                  <button
+                    type="button"
+                    onClick={() => void abrirDetalle(informe.idInforme)}
+                    className="grid min-w-0 flex-1 gap-3 text-left md:grid-cols-[100px_1fr_auto]"
+                  >
+                    <div className="flex items-center gap-2 md:block">
+                      <span className="text-[9px] font-black uppercase tracking-[0.14em] text-[#0F766E]">
+                        {informe.numero}
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3 w-3 text-[#0EA5E9]" />
-                        {informe.sectorCodigo || 'Sin sector'}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3 w-3 text-[#0EA5E9]" />
-                        {formatearFecha(informe.creadoEn)}
+                      <span className="mt-1 inline-flex items-center gap-1 border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-700">
+                        <CheckCircle2 className="h-2.5 w-2.5" />
+                        {informe.estado}
                       </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-3 md:justify-end">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-black uppercase tracking-tight text-[#003B5C]">
+                        {informe.titulo || 'Informe sin título'}
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <FileText className="h-3 w-3 text-[#0EA5E9]" />
+                          {informe.tipo || 'Sin tipo'}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3 w-3 text-[#0EA5E9]" />
+                          {informe.sectorCodigo || 'Sin sector'}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3 w-3 text-[#0EA5E9]" />
+                          {formatearFecha(informe.creadoEn)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="self-center text-[9px] font-black uppercase tracking-wider text-[#003B5C] opacity-0 transition-opacity group-hover:opacity-100">
+                      Abrir
+                    </span>
+                  </button>
+
+                  <div className="flex items-center justify-end gap-2 md:shrink-0">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
                       {informe.totalIncidencias} hallazgos
                     </span>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[#003B5C] opacity-0 transition-opacity group-hover:opacity-100">
-                      Abrir
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void descargarInforme(informe)}
+                      disabled={descargandoId !== null || informe.estado !== 'LISTO'}
+                      title="Descargar PDF"
+                      aria-label={`Descargar PDF de ${informe.numero}`}
+                      className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-2 text-[8px] font-black uppercase tracking-wider text-[#003B5C] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {descargandoId === informe.idInforme ? 'Generando...' : 'PDF'}
+                    </button>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
+          )}
+
+          {filtrados.length > POR_PAGINA && (
+            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
+              <p className="text-[8px] font-black uppercase tracking-wider text-slate-400">
+                Página {paginaActual} de {totalPaginas} · {filtrados.length} informes
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => cambiarPagina(paginaActual - 1)}
+                  disabled={paginaActual === 1}
+                  className="grid h-8 w-8 place-items-center border border-slate-200 bg-white text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cambiarPagina(paginaActual + 1)}
+                  disabled={paginaActual === totalPaginas}
+                  className="grid h-8 w-8 place-items-center border border-slate-200 bg-white text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </footer>
           )}
         </section>
       </div>
@@ -188,14 +407,25 @@ export const Reportes = () => {
                   {detalle?.numero ?? 'Cargando...'}
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetalle(null)}
-                aria-label="Cerrar"
-                className="grid h-8 w-8 place-items-center border border-white/20 text-white/70 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void descargar()}
+                  disabled={descargando}
+                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {descargando ? 'Generando...' : 'PDF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetalle(null)}
+                  aria-label="Cerrar"
+                  className="grid h-8 w-8 place-items-center border border-white/20 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </header>
 
             {cargandoDetalle || !detalle ? (

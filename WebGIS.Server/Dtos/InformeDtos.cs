@@ -18,7 +18,7 @@ public sealed class ReporteDatos
     public JsonElement? Comparacion { get; set; }
 }
 
-public sealed class GuardarPlantillaRequest
+public sealed class CrearInformeRequest
 {
     public string Titulo { get; set; } = string.Empty;
     public string Tipo { get; set; } = string.Empty;
@@ -29,10 +29,6 @@ public sealed class GuardarPlantillaRequest
     public string Observaciones { get; set; } = string.Empty;
     public bool IncluirComparacion { get; set; } = true;
     public List<long> IncidentIds { get; set; } = [];
-}
-
-public sealed class CrearInformeRequest
-{
     public JsonElement? Comparacion { get; set; }
 }
 

@@ -80,7 +80,23 @@ public sealed class IngestaService(
                 x.FechaCaptura,
                 x.IdVuelo,
                 x.Vuelo?.CodigoVuelo ?? string.Empty,
-                x.Vuelo?.Sector?.Codigo ?? string.Empty))
+                x.Vuelo?.Sector?.Codigo ?? string.Empty,
+                x.Metadatos,
+                x.Latitud,
+                x.Longitud,
+                x.AltitudAbsoluta,
+                x.AltitudRelativa,
+                x.GimbalYaw,
+                x.GimbalPitch,
+                x.GimbalRoll,
+                x.RtkEstado,
+                x.RtkStdLat,
+                x.RtkStdLon,
+                x.RtkStdHgt,
+                x.ModeloCamara,
+                x.UtcExposicion,
+                x.GsdCmPx,
+                x.EsImagenDron))
             .ToList();
     }
 
@@ -155,6 +171,8 @@ public sealed class IngestaService(
 
             Directory.CreateDirectory(carpetaVuelo);
 
+            DateTimeOffset? primeraFechaCaptura = null;
+
             foreach (var archivo in archivos)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -196,13 +214,22 @@ public sealed class IngestaService(
                 var nombreGuardado = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
                 var rutaRelativa = $"vuelos/{vuelo.IdVuelo}/{nombreGuardado}";
                 var rutaAbsoluta = Path.Combine(carpetaVuelo, nombreGuardado);
+                var metadatos = DjiMetadataExtractor.Extraer(bytes, imagen.Width);
+                var fechaCaptura = metadatos.FechaCaptura ?? ahora;
+                if (metadatos.EsImagenDron &&
+                    metadatos.FechaCaptura.HasValue &&
+                    (!primeraFechaCaptura.HasValue ||
+                     metadatos.FechaCaptura.Value < primeraFechaCaptura.Value))
+                {
+                    primeraFechaCaptura = metadatos.FechaCaptura.Value;
+                }
 
                 await File.WriteAllBytesAsync(rutaAbsoluta, bytes, cancellationToken);
 
                 db.Fotografias.Add(new Fotografia
                 {
                     NombreArchivo = LimpiarNombre(archivo.FileName),
-                    FechaCaptura = ahora,
+                    FechaCaptura = fechaCaptura,
                     IdVuelo = vuelo.IdVuelo,
                     RutaRelativa = rutaRelativa,
                     MimeType = ObtenerMime(extension, archivo.ContentType),
@@ -211,7 +238,33 @@ public sealed class IngestaService(
                     AltoPx = imagen.Height,
                     HashSha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
                     FechaCarga = ahora,
+                    Metadatos = metadatos.Json,
+                    Latitud = metadatos.Latitud,
+                    Longitud = metadatos.Longitud,
+                    AltitudAbsoluta = metadatos.AltitudAbsoluta,
+                    AltitudRelativa = metadatos.AltitudRelativa,
+                    GimbalYaw = metadatos.GimbalYaw,
+                    GimbalPitch = metadatos.GimbalPitch,
+                    GimbalRoll = metadatos.GimbalRoll,
+                    VueloYaw = metadatos.VueloYaw,
+                    VueloPitch = metadatos.VueloPitch,
+                    VueloRoll = metadatos.VueloRoll,
+                    RtkEstado = metadatos.RtkEstado,
+                    RtkStdLat = metadatos.RtkStdLat,
+                    RtkStdLon = metadatos.RtkStdLon,
+                    RtkStdHgt = metadatos.RtkStdHgt,
+                    ModeloCamara = metadatos.ModeloCamara,
+                    SerialCamara = metadatos.SerialCamara,
+                    SerialDron = metadatos.SerialDron,
+                    UtcExposicion = metadatos.UtcExposicion,
+                    GsdCmPx = metadatos.GsdCmPx,
+                    EsImagenDron = metadatos.EsImagenDron,
                 });
+            }
+
+            if (primeraFechaCaptura.HasValue)
+            {
+                vuelo.FechaInicio = primeraFechaCaptura.Value;
             }
 
             vuelo.EstadoCarga = "COMPLETADO";
@@ -266,7 +319,23 @@ public sealed class IngestaService(
                 x.TamanoBytes,
                 x.AnchoPx,
                 x.AltoPx,
-                x.FechaCaptura))
+                x.FechaCaptura,
+                x.Metadatos,
+                x.Latitud,
+                x.Longitud,
+                x.AltitudAbsoluta,
+                x.AltitudRelativa,
+                x.GimbalYaw,
+                x.GimbalPitch,
+                x.GimbalRoll,
+                x.RtkEstado,
+                x.RtkStdLat,
+                x.RtkStdLon,
+                x.RtkStdHgt,
+                x.ModeloCamara,
+                x.UtcExposicion,
+                x.GsdCmPx,
+                x.EsImagenDron))
             .ToList();
 
         return new VueloDetalleDto(

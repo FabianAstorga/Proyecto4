@@ -5,22 +5,24 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ClipboardList,
   Columns2,
-  FileDown,
   FilePlus2,
   Images,
   Layers,
   Loader2,
   MapPin,
   RefreshCw,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { ModuloButton } from '@/components/ModuloButton';
 import { ModuloHeader } from '@/components/ModuloHeader';
+import type { DatosInformeComparacion } from '@/components/ModalCrearInforme';
+import { YoloResultado, type CambioRect } from '@/components/YoloResultado';
 import { Cortina, ImpresionComparacion } from '@/components/Comparador';
 import { getSector } from '@/mocks/data';
 import {
+  compararArchivos,
   compararFotografias,
   type AlgoritmoComparador,
 } from '@/services/comparison.service';
@@ -29,16 +31,33 @@ import {
   type FotografiaGaleria,
   type VueloResumen,
 } from '@/services/ingesta.service';
-import { informesService } from '@/services/reports.service';
+import { ingestaDraftService } from '@/services/ingestaDraft.service';
+import { reporteDraftService } from '@/services/reporteDraft.service';
+import { comparacionesService } from '@/services/comparaciones.service';
+import {
+  compararConYolo,
+  type ComparacionYolo,
+} from '@/services/yolo.service';
 import type { Capture, SectorId } from '@/types';
-import { ui } from '@/utils/SwalService';
 import { cn } from '@/utils/format';
 
 type ComparadorModo = 'lote' | 'imagenes' | 'zona';
+type MetodoComparacion = AlgoritmoComparador | 'yolo';
 type Paso = 1 | 2 | 3;
 
-const ALGORITMOS: Array<{
-  value: AlgoritmoComparador;
+const PROMPT_AUTOMATICO =
+  'patio de contenedores, pila de contenedores, terminal de camiones';
+
+const EJEMPLOS_YOLO = [
+  'patio de contenedores',
+  'pila de contenedores',
+  'terminal de camiones',
+  'contenedor',
+  'camion',
+];
+
+const METODOS: Array<{
+  value: MetodoComparacion;
   label: string;
   description: string;
 }> = [
@@ -57,7 +76,20 @@ const ALGORITMOS: Array<{
     label: 'Híbrido',
     description: 'Diferencia + ratio con validación de consenso.',
   },
+  {
+    value: 'yolo',
+    label: 'YOLOE',
+    description: 'Detección semántica y cambios macro con rectángulos editables.',
+  },
 ];
+
+const esMetodoComparacion = (
+  valor: string | null,
+): valor is MetodoComparacion =>
+  valor === 'precision' ||
+  valor === 'ratio' ||
+  valor === 'hibrido' ||
+  valor === 'yolo';
 
 const PASOS: Array<{ numero: Paso; label: string }> = [
   { numero: 1, label: 'Origen' },
@@ -109,17 +141,95 @@ const formatearBytes = (bytes: number | null) => {
 const formatearDimensiones = (foto: FotografiaGaleria) =>
   foto.anchoPx && foto.altoPx ? `${foto.anchoPx}×${foto.altoPx}` : '—';
 
+const MIN_DIFERENCIA_COMPARACION_MS = 60 * 60 * 1000;
+
+const validarFechasComparacion = (
+  fotoA: FotografiaGaleria | null,
+  fotoB: FotografiaGaleria | null,
+) => {
+  if (!fotoA || !fotoB) return null;
+  if (!fotoA.esImagenDron || !fotoB.esImagenDron) return null;
+
+  const fechaA = new Date(fotoA.fechaCaptura);
+  const fechaB = new Date(fotoB.fechaCaptura);
+  if (Number.isNaN(fechaA.getTime()) || Number.isNaN(fechaB.getTime())) {
+    return null;
+  }
+
+  const mismoDia =
+    fechaA.getFullYear() === fechaB.getFullYear() &&
+    fechaA.getMonth() === fechaB.getMonth() &&
+    fechaA.getDate() === fechaB.getDate();
+
+  if (
+    mismoDia &&
+    Math.abs(fechaA.getTime() - fechaB.getTime()) <
+      MIN_DIFERENCIA_COMPARACION_MS
+  ) {
+    return 'Las imágenes A y B son del mismo día y están separadas por menos de 60 minutos. Selecciona capturas de días distintos o con mayor separación horaria.';
+  }
+
+  return null;
+};
+
+const crearArchivoDesdeFoto = async (
+  foto: FotografiaGaleria,
+): Promise<File> => {
+  if (foto.archivo) return foto.archivo;
+
+  const respuesta = await fetch(foto.url);
+  if (!respuesta.ok) {
+    throw new Error(`No fue posible leer la imagen ${foto.nombreArchivo}.`);
+  }
+
+  const blob = await respuesta.blob();
+  return new File([blob], foto.nombreArchivo, {
+    type: foto.mimeType ?? blob.type ?? 'image/jpeg',
+  });
+};
+
+const fechaCorta = (valor?: string) => {
+  if (!valor) return new Date().toISOString().slice(0, 10);
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime())
+    ? valor.slice(0, 10)
+    : fecha.toISOString().slice(0, 10);
+};
+
+const compararFotografiasOArchivos = async (
+  fotoA: FotografiaGaleria,
+  fotoB: FotografiaGaleria,
+  algoritmo: AlgoritmoComparador,
+  signal: AbortSignal,
+) => {
+  if (!fotoA.archivo && !fotoB.archivo) {
+    return compararFotografias(fotoA.idFoto, fotoB.idFoto, algoritmo, signal);
+  }
+
+  const [archivoA, archivoB] = await Promise.all([
+    crearArchivoDesdeFoto(fotoA),
+    crearArchivoDesdeFoto(fotoB),
+  ]);
+  return compararArchivos(archivoA, archivoB, algoritmo, signal);
+};
+
 export const Comparador = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryIdVuelo = searchParams.get('idVuelo');
   const queryModo = searchParams.get('modo');
+  const queryMetodo = searchParams.get('metodo');
+  const queryBorrador = searchParams.get('borrador');
+  const queryPaso = searchParams.get('paso') === '2' ? 2 : 1;
   const modoInicial: ComparadorModo =
     queryModo === 'imagenes' || queryModo === 'zona' ? queryModo : 'lote';
+  const metodoInicial: MetodoComparacion = esMetodoComparacion(queryMetodo)
+    ? queryMetodo
+    : 'yolo';
 
-  const [paso, setPaso] = useState<Paso>(1);
+  const [paso, setPaso] = useState<Paso>(queryPaso);
   const [modo, setModo] = useState<ComparadorModo>(modoInicial);
-  const [algoritmo, setAlgoritmo] = useState<AlgoritmoComparador>('precision');
+  const [metodo, setMetodo] = useState<MetodoComparacion>(metodoInicial);
   const [vuelos, setVuelos] = useState<VueloResumen[]>([]);
   const [fotos, setFotos] = useState<FotografiaGaleria[]>([]);
   const [idVuelo, setIdVuelo] = useState('');
@@ -132,20 +242,71 @@ export const Comparador = () => {
   const [procesando, setProcesando] = useState(false);
   const [errorProceso, setErrorProceso] = useState<string | null>(null);
 
+  const [promptYolo, setPromptYolo] = useState(PROMPT_AUTOMATICO);
+  const [modoAutomaticoYolo, setModoAutomaticoYolo] = useState(true);
+  const [resultadoYolo, setResultadoYolo] = useState<ComparacionYolo | null>(
+    null,
+  );
+  const [cambiosYolo, setCambiosYolo] = useState<CambioRect[]>([]);
+  const [procesandoYolo, setProcesandoYolo] = useState(false);
+  const [errorYolo, setErrorYolo] = useState<string | null>(null);
+
+  const promptFinal = modoAutomaticoYolo
+    ? PROMPT_AUTOMATICO
+    : promptYolo.trim();
+  const esYolo = metodo === 'yolo';
+  const usaBorrador = Boolean(fotoA?.archivo || fotoB?.archivo);
+
   useEffect(() => {
     if (queryModo !== 'lote' && queryModo !== 'imagenes' && queryModo !== 'zona') {
       return;
     }
 
     setModo(queryModo);
-    setPaso(1);
+    setPaso(queryPaso);
     setFotoA(null);
     setFotoB(null);
     setUrlProcesada(null);
-  }, [queryModo]);
+  }, [queryModo, queryPaso]);
+
+  useEffect(() => {
+    if (esMetodoComparacion(queryMetodo)) {
+      setMetodo(queryMetodo);
+    }
+  }, [queryMetodo]);
 
   useEffect(() => {
     let active = true;
+    const borrador =
+      queryBorrador === '1' ? ingestaDraftService.obtener() : null;
+    const vueloBorrador: VueloResumen | null = borrador
+      ? {
+          idVuelo: -1,
+          codigoVuelo: 'BORRADOR',
+          fechaInicio: new Date(borrador.creadoEn).toISOString(),
+          estadoCarga: 'BORRADOR',
+          totalArchivos: borrador.fotos.length,
+          idSector: borrador.idSector,
+          sectorCodigo: borrador.sectorCodigo,
+        }
+      : null;
+    const fotosBorrador: FotografiaGaleria[] = borrador
+      ? borrador.fotos.map((foto, indice) => ({
+          idFoto: -(indice + 1),
+          nombreArchivo: foto.file.name,
+          url: foto.url,
+          mimeType: foto.file.type || 'image/jpeg',
+          tamanoBytes: foto.file.size,
+          anchoPx: null,
+          altoPx: null,
+          fechaCaptura: new Date(borrador.creadoEn).toISOString(),
+          idVuelo: -1,
+          codigoVuelo: 'BORRADOR',
+          esImagenDron: false,
+          sectorCodigo: borrador.sectorCodigo,
+          archivo: foto.file,
+        }))
+      : [];
 
     Promise.all([
       ingestaService.listarVuelos(),
@@ -154,12 +315,22 @@ export const Comparador = () => {
       .then(([lotes, todasLasFotos]) => {
         if (!active) return;
 
-        setVuelos(lotes);
-        setFotos(todasLasFotos);
+        const vuelosDisponibles = vueloBorrador
+          ? [vueloBorrador, ...lotes]
+          : lotes;
+        const fotosDisponibles = [
+          ...fotosBorrador,
+          ...todasLasFotos,
+        ];
+
+        setVuelos(vuelosDisponibles);
+        setFotos(fotosDisponibles);
 
         const queryId = Number(queryIdVuelo);
         const inicial =
-          lotes.find((lote) => lote.idVuelo === queryId) ?? lotes[0];
+          vueloBorrador ??
+          vuelosDisponibles.find((lote) => lote.idVuelo === queryId) ??
+          vuelosDisponibles[0];
 
         setIdVuelo(inicial ? String(inicial.idVuelo) : '');
       })
@@ -178,7 +349,7 @@ export const Comparador = () => {
     return () => {
       active = false;
     };
-  }, [queryIdVuelo]);
+  }, [queryIdVuelo, queryBorrador]);
 
   const fotosFiltradas = useMemo(() => {
     if (modo !== 'lote') return fotos;
@@ -201,6 +372,22 @@ export const Comparador = () => {
         : '';
 
   const sector = sectorId ? getSector(sectorId) : undefined;
+  const errorFechas = validarFechasComparacion(fotoA, fotoB);
+  const advertenciaMetadatos = (() => {
+    const sinDron = [
+      fotoA && !fotoA.esImagenDron ? 'A' : null,
+      fotoB && !fotoB.esImagenDron ? 'B' : null,
+    ].filter((slot): slot is 'A' | 'B' => slot !== null);
+
+    if (sinDron.length === 0) return null;
+
+    const sujeto =
+      sinDron.length === 2
+        ? 'Las imágenes A y B no son imágenes del dron'
+        : `La imagen ${sinDron[0]} no es una imagen del dron`;
+
+    return `${sujeto} (sin metadatos DJI). Se permite la comparación como referencia visual, pero no se validará la fecha de captura.`;
+  })();
 
   const capturaA = fotoA ? crearCaptura(fotoA) : null;
   const capturaProcesada: Capture | null =
@@ -217,6 +404,20 @@ export const Comparador = () => {
       ? { captureA: capturaA, captureB: capturaProcesada }
       : null;
 
+  useEffect(() => {
+    if (metodo === 'yolo' || usaBorrador) return;
+    if (!fotoA || !fotoB || !capturaA || !capturaProcesada) return;
+    void comparacionesService.guardar('comparador', {
+      algoritmo: metodo,
+      imagenA: fotoA.nombreArchivo,
+      imagenB: fotoB.nombreArchivo,
+      capturaA: capturaA.id,
+      capturaB: capturaProcesada.id,
+      sector: sectorId,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fotoA?.idFoto, fotoB?.idFoto, metodo, sectorId]);
+
   useEffect(
     () => () => {
       if (urlProcesada) URL.revokeObjectURL(urlProcesada);
@@ -225,6 +426,7 @@ export const Comparador = () => {
   );
 
   useEffect(() => {
+    if (metodo === 'yolo') return;
     if (paso !== 3 || !fotoA || !fotoB) {
       setUrlProcesada(null);
       setErrorProceso(null);
@@ -237,7 +439,7 @@ export const Comparador = () => {
     setErrorProceso(null);
     setProcesando(true);
 
-    compararFotografias(fotoA.idFoto, fotoB.idFoto, algoritmo, controller.signal)
+    compararFotografiasOArchivos(fotoA, fotoB, metodo, controller.signal)
       .then(({ imagen }) => {
         if (controller.signal.aborted) return;
         setUrlProcesada(URL.createObjectURL(imagen));
@@ -255,7 +457,73 @@ export const Comparador = () => {
       });
 
     return () => controller.abort();
-  }, [paso, fotoA, fotoB, algoritmo]);
+  }, [paso, fotoA, fotoB, metodo]);
+
+  useEffect(() => {
+    if (metodo !== 'yolo' || paso !== 3 || !fotoA || !fotoB) {
+      setResultadoYolo(null);
+      setCambiosYolo([]);
+      setErrorYolo(null);
+      setProcesandoYolo(false);
+      return;
+    }
+
+    if (!promptFinal) {
+      setResultadoYolo(null);
+      setErrorYolo('Indica al menos una clase para ejecutar YOLOE.');
+      setProcesandoYolo(false);
+      return;
+    }
+
+    let activo = true;
+    setResultadoYolo(null);
+    setErrorYolo(null);
+    setProcesandoYolo(true);
+
+    Promise.all([crearArchivoDesdeFoto(fotoA), crearArchivoDesdeFoto(fotoB)])
+      .then(([archivoA, archivoB]) =>
+        compararConYolo(promptFinal, archivoA, archivoB),
+      )
+      .then((resultado) => {
+        if (!activo) return;
+        setResultadoYolo(resultado);
+        if (!fotoA.archivo && !fotoB.archivo) {
+          void comparacionesService.guardar('yolo', {
+            prompt: resultado.prompt,
+            automatico: modoAutomaticoYolo,
+            imagenA: fotoA.nombreArchivo,
+            imagenB: fotoB.nombreArchivo,
+            circulos: resultado.circulos.length,
+            resumen: resultado.resumenCambios,
+            sector: sectorId,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!activo) return;
+        setErrorYolo(
+          error instanceof Error
+            ? error.message
+            : 'No fue posible ejecutar la detección YOLOE.',
+        );
+      })
+      .finally(() => {
+        if (activo) setProcesandoYolo(false);
+      });
+
+    return () => {
+      activo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    metodo,
+    paso,
+    fotoA?.idFoto,
+    fotoB?.idFoto,
+    promptFinal,
+    modoAutomaticoYolo,
+    sectorId,
+  ]);
 
   const cambiarModo = (next: ComparadorModo) => {
     setModo(next);
@@ -280,41 +548,110 @@ export const Comparador = () => {
     }
   };
 
-  const incluirEnReporte = async () => {
-    if (!comparacion || !capturaA || !capturaProcesada || !sectorId) return;
+  const sectorDbId = fotoA
+    ? vuelos.find((vuelo) => vuelo.idVuelo === fotoA.idVuelo)?.idSector ?? 0
+    : vueloSeleccionado?.idSector ?? 0;
+  const sectorCodigoComparacion =
+    fotoA?.sectorCodigo ?? vueloSeleccionado?.sectorCodigo ?? '';
 
-    try {
-      const informe = await informesService.crear({
+  const abrirRutaInforme = (datos: DatosInformeComparacion) => {
+    reporteDraftService.guardar(datos);
+    navigate('/reportes/nuevo', {
+      state: { datosInforme: datos },
+    });
+  };
+
+  const abrirInformeComparacion = () => {
+    if (metodo === 'yolo' || !comparacion || !fotoA || !fotoB) return;
+
+    const fechaA = fechaCorta(fotoA.fechaCaptura);
+    const fechaB = fechaCorta(fotoB.fechaCaptura);
+    const resumenBase =
+      'Comparación visual de imágenes con detección de cambios.';
+    const resumen = advertenciaMetadatos
+      ? `${resumenBase} ${advertenciaMetadatos}`
+      : resumenBase;
+
+    abrirRutaInforme({
+      modulo: 'comparador',
+      idSector: sectorDbId,
+      sectorCodigo: sectorCodigoComparacion,
+      fechaDesde: fechaA,
+      fechaHasta: fechaB,
+      titulo: `Informe de comparación — ${sectorCodigoComparacion || 'Sector EPA'}`,
+      tipo: 'Comparación visual',
+      resumen,
+      comparacion: {
         modulo: 'comparador',
-        algoritmo,
-        imagenA: fotoA?.nombreArchivo ?? capturaA.archivo,
-        imagenB: fotoB?.nombreArchivo ?? capturaProcesada.archivo,
-        capturaA: capturaA.id,
-        capturaB: capturaProcesada.id,
-        fechaA: capturaA.fecha,
-        fechaB: capturaProcesada.fecha,
-        sector: sectorId,
-        resumen: 'Comparación visual de imágenes con detección de cambios.',
-      });
+        algoritmo: metodo,
+        imagenA: fotoA.nombreArchivo,
+        imagenB: fotoB.nombreArchivo,
+        fechaA,
+        fechaB,
+        capturaA: capturaA?.id,
+        capturaB: capturaProcesada?.id,
+        sector: sectorCodigoComparacion,
+        resumen,
+      },
+    });
+  };
 
-      navigate('/reportes', {
-        state: { abrirInforme: informe.idInforme },
-      });
-    } catch (excepcion) {
-      ui.error(
-        excepcion instanceof Error
-          ? excepcion.message
-          : 'No fue posible generar el informe.',
-      );
+  const abrirInformeYolo = () => {
+    if (!resultadoYolo || !fotoA || !fotoB) return;
+
+    const fechaA = fechaCorta(fotoA.fechaCaptura);
+    const fechaB = fechaCorta(fotoB.fechaCaptura);
+    const resumenBase = resultadoYolo.resumenCambios;
+    const resumen = advertenciaMetadatos
+      ? `${resumenBase} ${advertenciaMetadatos}`
+      : resumenBase;
+
+    abrirRutaInforme({
+      modulo: 'yolo',
+      idSector: sectorDbId,
+      sectorCodigo: sectorCodigoComparacion,
+      fechaDesde: fechaA,
+      fechaHasta: fechaB,
+      titulo: `Informe de detección YOLOE — ${sectorCodigoComparacion || 'Sector EPA'}`,
+      tipo: 'Detección YOLOE',
+      resumen,
+      comparacion: {
+        modulo: 'yolo',
+        prompt: resultadoYolo.prompt,
+        automatico: modoAutomaticoYolo,
+        imagenA: fotoA.nombreArchivo,
+        imagenB: fotoB.nombreArchivo,
+        fechaA,
+        fechaB,
+        circulos: resultadoYolo.circulos.length,
+        resumen,
+        cambios: cambiosYolo,
+        confirmados: cambiosYolo.filter((cambio) => cambio.confirmado).length,
+        sector: sectorCodigoComparacion,
+      },
+    });
+  };
+
+  const abrirInformeActual = () => {
+    if (esYolo) {
+      abrirInformeYolo();
+    } else {
+      abrirInformeComparacion();
     }
   };
 
   const puedeContinuar =
-    modo === 'lote'
+    (modo === 'lote'
       ? Boolean(idVuelo) && fotosFiltradas.length > 0
       : modo === 'imagenes'
         ? fotos.length > 0
-        : false;
+        : false) &&
+    (metodo !== 'yolo' || Boolean(promptFinal));
+
+  const puedeAplicar =
+    Boolean(fotoA && fotoB) &&
+    !errorFechas &&
+    (metodo !== 'yolo' || Boolean(promptFinal));
 
   const sinDatos = !cargando && fotos.length === 0;
 
@@ -328,7 +665,7 @@ export const Comparador = () => {
               Comparador <span className="text-[#7DD3FC]">visual</span>
             </>
           }
-          subtitle="Selecciona un lote o fotografías ya cargadas para contrastarlas y revisar los cambios detectados."
+          subtitle="Selecciona un lote o fotografías ya cargadas, define A y B y elige el método clásico o YOLOE."
         />
 
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 md:px-6">
@@ -421,19 +758,97 @@ export const Comparador = () => {
                   <p className="mb-2 text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
                     Método de comparación
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {ALGORITMOS.map((opcion) => (
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {METODOS.map((opcion) => (
                       <OpcionAlgoritmo
                         key={opcion.value}
-                        active={algoritmo === opcion.value}
+                        active={metodo === opcion.value}
                         label={opcion.label}
                         description={opcion.description}
                         value={opcion.value}
-                        onChange={setAlgoritmo}
+                        onChange={setMetodo}
                       />
                     ))}
                   </div>
                 </div>
+
+                {esYolo && (
+                  <div className="border border-sky-200 bg-sky-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-[#0F766E]" />
+                        <div>
+                          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-600">
+                            Clases YOLOE
+                          </p>
+                          <p className="mt-0.5 text-[9px] font-medium text-slate-500">
+                            Se aplicarán sobre las imágenes A y B que elijas en el paso 2.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex border border-slate-200 bg-white p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setModoAutomaticoYolo(true)}
+                          className={`px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                            modoAutomaticoYolo
+                              ? 'bg-[#0F766E] text-white'
+                              : 'text-slate-500 hover:text-[#0F766E]'
+                          }`}
+                        >
+                          Automático
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModoAutomaticoYolo(false)}
+                          className={`px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                            !modoAutomaticoYolo
+                              ? 'bg-[#0F766E] text-white'
+                              : 'text-slate-500 hover:text-[#0F766E]'
+                          }`}
+                        >
+                          Personalizado
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      value={modoAutomaticoYolo ? PROMPT_AUTOMATICO : promptYolo}
+                      onChange={(event) => setPromptYolo(event.target.value)}
+                      readOnly={modoAutomaticoYolo}
+                      placeholder={PROMPT_AUTOMATICO}
+                      className={`mt-3 w-full border border-slate-200 px-3.5 py-3 text-sm font-semibold outline-none transition-colors placeholder:text-slate-400 focus:border-[#0F766E] ${
+                        modoAutomaticoYolo
+                          ? 'cursor-default bg-white/70 text-slate-500'
+                          : 'bg-white text-slate-800'
+                      }`}
+                    />
+
+                    {!modoAutomaticoYolo && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {EJEMPLOS_YOLO.map((ejemplo) => (
+                          <button
+                            key={ejemplo}
+                            type="button"
+                            onClick={() => setPromptYolo(ejemplo)}
+                            className="border border-slate-200 bg-white px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider text-slate-500 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E]"
+                          >
+                            {ejemplo}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {modoAutomaticoYolo && (
+                      <p className="mt-2 text-[9px] font-medium uppercase tracking-[0.12em] text-slate-400">
+                        Texto interno: patio de contenedores, pila de contenedores y terminal de camiones.
+                      </p>
+                    )}
+                    <p className="mt-2 text-[9px] font-medium uppercase tracking-[0.12em] text-slate-400">
+                      Precisión: análisis en mosaico 2×2 para detectar objetos pequeños.
+                    </p>
+                  </div>
+                )}
 
                 {modo === 'lote' && (
                   <div className="flex flex-col gap-3 border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -550,6 +965,24 @@ export const Comparador = () => {
                   />
                 </div>
 
+                {errorFechas && (
+                  <div
+                    role="alert"
+                    className="mb-4 border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800"
+                  >
+                    {errorFechas}
+                  </div>
+                )}
+
+                {advertenciaMetadatos && (
+                  <div
+                    role="status"
+                    className="mb-4 border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900"
+                  >
+                    {advertenciaMetadatos}
+                  </div>
+                )}
+
                 {cargando ? (
                   <div className="flex min-h-[140px] items-center justify-center gap-3 text-slate-500">
                     <Loader2 className="h-5 w-5 animate-spin text-[#0F766E]" />
@@ -628,7 +1061,21 @@ export const Comparador = () => {
                             <p className="mt-1 truncate text-[9px] font-medium text-slate-400">
                               {foto.codigoVuelo} · {formatearBytes(foto.tamanoBytes)} ·{' '}
                               {formatearDimensiones(foto)}
+                              {foto.esImagenDron &&
+                                foto.altitudRelativa !== null &&
+                                foto.altitudRelativa !== undefined &&
+                                ` · ${foto.altitudRelativa.toFixed(1)} m`}
+                              {foto.esImagenDron &&
+                                foto.gimbalPitch !== null &&
+                                foto.gimbalPitch !== undefined &&
+                                ` · pitch ${foto.gimbalPitch.toFixed(1)}°`}
+                              {foto.esImagenDron && foto.rtkEstado && ` · ${foto.rtkEstado}`}
                             </p>
+                            {!foto.esImagenDron && (
+                              <span className="mt-1 inline-block bg-amber-100 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-amber-800">
+                                Sin metadatos de dron
+                              </span>
+                            )}
                           </div>
 
                           <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -659,7 +1106,7 @@ export const Comparador = () => {
                 </ModuloButton>
                 <ModuloButton
                   onClick={() => setPaso(3)}
-                  disabled={!fotoA || !fotoB}
+                  disabled={!puedeAplicar}
                 >
                   Aplicar comparación
                   <ArrowRight className="h-4 w-4" />
@@ -690,70 +1137,87 @@ export const Comparador = () => {
                   />
                 </div>
 
-                {procesando && (
-                  <div className="flex items-center gap-3 border border-sky-200 bg-sky-50 px-4 py-3 text-sky-800">
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                    <p className="text-[10px] font-black uppercase tracking-[0.16em]">
-                      Procesando imágenes y detectando cambios…
-                    </p>
-                  </div>
-                )}
-
-                {errorProceso && (
+                {advertenciaMetadatos && (
                   <div
-                    role="alert"
-                    className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
+                    role="status"
+                    className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900"
                   >
-                    {errorProceso}
+                    {advertenciaMetadatos}
                   </div>
                 )}
 
-                {comparacion && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.35, ease: 'easeOut' }}
-                    className="space-y-3"
-                  >
-                    <div className="border border-white/10 bg-[#001a35] p-2 shadow-2xl md:p-3">
-                      <Cortina
-                        key={`${comparacion.captureA.id}-${comparacion.captureB.id}`}
-                        captureA={comparacion.captureA}
-                        captureB={comparacion.captureB}
-                      />
-                    </div>
+                {esYolo ? (
+                  <>
+                    {procesandoYolo && (
+                      <div className="flex items-center gap-3 border border-sky-200 bg-sky-50 px-4 py-3 text-sky-800">
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em]">
+                          Analizando imágenes con YOLOE y detectando cambios…
+                        </p>
+                      </div>
+                    )}
 
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void incluirEnReporte()}
-                        disabled={!sectorId}
-                        title="Ingresar en reporte"
-                        aria-label="Ingresar en reporte"
-                        className="grid h-10 w-10 place-items-center border border-[#003B5C] bg-[#003B5C] text-white transition-colors hover:bg-[#002B45] disabled:cursor-not-allowed disabled:opacity-40"
+                    {errorYolo && (
+                      <div
+                        role="alert"
+                        className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
                       >
-                        <FilePlus2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => window.print()}
-                        title="Exportar incidencia a PDF"
-                        aria-label="Exportar incidencia a PDF"
-                        className="grid h-10 w-10 place-items-center border border-slate-200 bg-white text-slate-500 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E]"
+                        {errorYolo}
+                      </div>
+                    )}
+
+                    {resultadoYolo && fotoA && fotoB && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 14 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, ease: 'easeOut' }}
                       >
-                        <FileDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/reportes')}
-                        title="Ir a reportes"
-                        aria-label="Ir a reportes"
-                        className="grid h-10 w-10 place-items-center border border-slate-200 bg-white text-slate-500 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E]"
+                        <YoloResultado
+                          resultado={resultadoYolo}
+                          urlA={fotoA.url}
+                          urlB={fotoB.url}
+                          onCambiosChange={setCambiosYolo}
+                        />
+                      </motion.div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {procesando && (
+                      <div className="flex items-center gap-3 border border-sky-200 bg-sky-50 px-4 py-3 text-sky-800">
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em]">
+                          Procesando imágenes y detectando cambios…
+                        </p>
+                      </div>
+                    )}
+
+                    {errorProceso && (
+                      <div
+                        role="alert"
+                        className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
                       >
-                        <ClipboardList className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </motion.div>
+                        {errorProceso}
+                      </div>
+                    )}
+
+                    {comparacion && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 14 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, ease: 'easeOut' }}
+                        className="space-y-3"
+                      >
+                        <div className="border border-white/10 bg-[#001a35] p-2 shadow-2xl md:p-3">
+                          <Cortina
+                            key={`${comparacion.captureA.id}-${comparacion.captureB.id}`}
+                            captureA={comparacion.captureA}
+                            captureB={comparacion.captureB}
+                          />
+                        </div>
+                      </motion.div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -763,14 +1227,11 @@ export const Comparador = () => {
                   Volver a selección
                 </ModuloButton>
                 <ModuloButton
-                  variant="secondary"
-                  onClick={() => {
-                    setFotoA(null);
-                    setFotoB(null);
-                    setPaso(1);
-                  }}
+                  onClick={abrirInformeActual}
+                  disabled={esYolo ? !resultadoYolo : !comparacion}
                 >
-                  Cambiar origen
+                  <FilePlus2 className="h-4 w-4" />
+                  Crear informe
                 </ModuloButton>
               </footer>
             </section>
@@ -778,7 +1239,7 @@ export const Comparador = () => {
         </div>
       </div>
 
-      {comparacion && (
+      {comparacion && !esYolo && (
         <ImpresionComparacion
           sectorName={sector?.nombre ?? vueloSeleccionado?.sectorCodigo ?? 'Sector EPA'}
           captureA={comparacion.captureA}
@@ -799,8 +1260,8 @@ const OpcionAlgoritmo = ({
   active: boolean;
   label: string;
   description: string;
-  value: AlgoritmoComparador;
-  onChange: (value: AlgoritmoComparador) => void;
+  value: MetodoComparacion;
+  onChange: (value: MetodoComparacion) => void;
 }) => (
   <label
     className={cn(
@@ -963,6 +1424,11 @@ const ResumenSeleccion = ({
       <p className="mt-0.5 truncate text-[9px] font-medium text-slate-400">
         {foto ? `${foto.codigoVuelo} · ${formatearBytes(foto.tamanoBytes)}` : 'Pendiente de seleccionar'}
       </p>
+      {foto && !foto.esImagenDron && (
+        <span className="mt-1 inline-block bg-amber-100 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-amber-800">
+          Sin metadatos de dron
+        </span>
+      )}
     </div>
 
     {foto && (

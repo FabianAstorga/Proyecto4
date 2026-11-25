@@ -6,7 +6,7 @@ using WebGIS.Server.Models;
 
 namespace WebGIS.Server.Services;
 
-public sealed class InformeService(WebGisDbContext db)
+public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQueue)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -42,26 +42,10 @@ public sealed class InformeService(WebGisDbContext db)
         return informes.Select(MapResumen).ToList();
     }
 
-    public async Task<InformeDetalleDto?> ObtenerPlantillaAsync(
-        long idUsuario,
-        CancellationToken cancellationToken)
-    {
-        var plantilla = await db.Informes
-            .AsNoTracking()
-            .Include(x => x.Incidencias)
-            .ThenInclude(x => x.Incidencia)
-            .ThenInclude(x => x!.Sector)
-            .Where(x => x.IdUsuario == idUsuario && x.Estado == "PLANTILLA")
-            .OrderByDescending(x => x.ActualizadoEn)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return plantilla is null ? null : MapDetalle(plantilla);
-    }
-
-    public async Task<InformeDetalleDto> GuardarPlantillaAsync(
+    public async Task<InformeDetalleDto> CrearInformeAsync(
         long idUsuario,
         string nombreUsuario,
-        GuardarPlantillaRequest request,
+        CrearInformeRequest request,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Titulo))
@@ -79,6 +63,13 @@ public sealed class InformeService(WebGisDbContext db)
             .FirstOrDefaultAsync(x => x.IdSector == request.IdSector, cancellationToken)
             ?? throw new InformeValidacionException("El sector seleccionado no existe.");
 
+        var incidentIds = request.IncidentIds.Distinct().ToList();
+        var incidentesValidos = await db.Incidencias
+            .AsNoTracking()
+            .Where(x => incidentIds.Contains(x.IdIncidencia))
+            .Select(x => x.IdIncidencia)
+            .ToListAsync(cancellationToken);
+
         var datos = new ReporteDatos
         {
             Titulo = request.Titulo.Trim(),
@@ -91,53 +82,9 @@ public sealed class InformeService(WebGisDbContext db)
             ElaboradoPor = nombreUsuario,
             Observaciones = request.Observaciones.Trim(),
             IncluirComparacion = request.IncluirComparacion,
-            IncidentIds = request.IncidentIds.Distinct().ToList(),
+            IncidentIds = incidentesValidos,
+            Comparacion = request.Comparacion,
         };
-
-        var ahora = DateTimeOffset.UtcNow;
-        var plantilla = await db.Informes
-            .FirstOrDefaultAsync(
-                x => x.IdUsuario == idUsuario && x.Estado == "PLANTILLA",
-                cancellationToken);
-
-        if (plantilla is null)
-        {
-            plantilla = new Informe
-            {
-                Numero = $"PLANTILLA-{idUsuario}",
-                Estado = "PLANTILLA",
-                IdUsuario = idUsuario,
-                CreadoEn = ahora,
-            };
-            db.Informes.Add(plantilla);
-        }
-
-        plantilla.Datos = JsonSerializer.Serialize(datos, JsonOptions);
-        plantilla.ActualizadoEn = ahora;
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        var guardada = await CargarDetalleAsync(plantilla.IdInforme, cancellationToken)
-            ?? throw new InformeValidacionException("No fue posible recuperar el formulario guardado.");
-
-        return guardada;
-    }
-
-    public async Task<InformeDetalleDto> CrearInformeAsync(
-        long idUsuario,
-        JsonElement? comparacion,
-        CancellationToken cancellationToken)
-    {
-        var plantilla = await db.Informes
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.IdUsuario == idUsuario && x.Estado == "PLANTILLA",
-                cancellationToken)
-            ?? throw new InformeValidacionException(
-                "Primero debes crear y guardar el formulario base del informe.");
-
-        var datos = Deserializar(plantilla.Datos);
-        datos.Comparacion = comparacion;
 
         var ahora = DateTimeOffset.UtcNow;
         var consecutivo = await db.Informes.CountAsync(
@@ -147,7 +94,7 @@ public sealed class InformeService(WebGisDbContext db)
         var informe = new Informe
         {
             Numero = $"INF-{ahora.Year}-{consecutivo:0000}",
-            Estado = "LISTO",
+            Estado = "GENERANDO",
             IdUsuario = idUsuario,
             Datos = JsonSerializer.Serialize(datos, JsonOptions),
             CreadoEn = ahora,
@@ -156,7 +103,7 @@ public sealed class InformeService(WebGisDbContext db)
 
         db.Informes.Add(informe);
 
-        foreach (var idIncidencia in datos.IncidentIds.Distinct())
+        foreach (var idIncidencia in incidentesValidos)
         {
             db.InformeIncidencias.Add(new InformeIncidencia
             {
@@ -166,6 +113,10 @@ public sealed class InformeService(WebGisDbContext db)
         }
 
         await db.SaveChangesAsync(cancellationToken);
+
+        await reportesQueue.EnqueueAsync(
+            new ReporteEvento(informe.IdInforme, "GENERANDO", informe.Numero),
+            cancellationToken);
 
         var creado = await CargarDetalleAsync(informe.IdInforme, cancellationToken)
             ?? throw new InformeValidacionException("No fue posible recuperar el informe generado.");
