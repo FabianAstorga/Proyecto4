@@ -86,24 +86,13 @@ export const ReporteDesdeComparador = () => {
         </div>
       ) : (
         <div className="p-4 md:p-6">
-          <div className="border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-              Formulario de informe
-            </p>
-            <p className="mt-2 max-w-2xl text-xs font-medium leading-relaxed text-slate-500">
-              El formulario se abrirá con los datos de la comparación. Puedes
-              guardarlo o guardarlo y descargar el PDF.
-            </p>
-          </div>
+          <ModalCrearInforme
+            datos={datos}
+            onClose={cerrar}
+            onCreado={alCrearInforme}
+            inline
+          />
         </div>
-      )}
-
-      {datos && (
-        <ModalCrearInforme
-          datos={datos}
-          onClose={cerrar}
-          onCreado={alCrearInforme}
-        />
       )}
     </div>
   );

@@ -19,7 +19,7 @@ export const ModuloShell = ({
       aria-hidden="true"
     />
 
-    <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1500px] items-center justify-center px-4 pb-10 pt-24 md:px-8">
+    <div className="modulo-shell-container relative z-10 mx-auto flex min-h-screen w-full max-w-[1500px] items-center justify-center px-4 pb-10 pt-24 md:px-8">
       <motion.div
         initial={{ opacity: 0, y: 18 }}
         animate={
@@ -33,12 +33,13 @@ export const ModuloShell = ({
             : { duration: 0.4, ease: 'easeOut' }
         }
         className={cn(
-          'w-full overflow-hidden rounded-sm bg-transparent shadow-[0_40px_100px_rgba(0,0,0,0.5)]',
+          'modulo-card w-full overflow-hidden rounded-sm bg-transparent shadow-[0_40px_100px_rgba(0,0,0,0.5)]',
           cardClassName,
         )}
       >
         {children}
       </motion.div>
+      <div id="modulo-side-panel" className="modulo-side-panel" />
     </div>
   </section>
 );

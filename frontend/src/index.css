@@ -118,6 +118,48 @@ body {
   will-change: transform;
 }
 
+/* En el resultado del comparador la imagen ocupa todo el ancho de la card
+   y la lista de cambios queda como panel lateral fuera de ella. */
+.layout-card,
+.page-fill {
+  min-height: clamp(560px, calc(100vh - 9rem), 860px);
+}
+
+.comparador-panel-resultado {
+  height: clamp(560px, calc(100vh - 9rem), 860px);
+}
+
+.modulo-side-panel {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  body.comparador-resultado .modulo-shell-container {
+    max-width: none;
+    justify-content: center;
+    gap: 12px;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  body.comparador-resultado .modulo-card {
+    width: calc(100vw - 420px);
+    max-width: min(1500px, calc(100vw - 420px));
+  }
+
+  body.comparador-resultado .modulo-side-panel {
+    display: block;
+    flex: 0 0 360px;
+    width: 360px;
+    height: calc(100vh - 9rem);
+    min-height: 560px;
+    max-height: 860px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    align-self: center;
+  }
+}
+
 /* Degradado animado del panel de acceso: amarillo, celeste y verde. */
 @keyframes login-gradient {
   0%,

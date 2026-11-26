@@ -35,6 +35,10 @@ export interface DatosInformeComparacion {
   fechaHasta: string;
   titulo: string;
   tipo: string;
+  metodoNombre?: string;
+  previewA?: string;
+  previewB?: string;
+  hallazgos?: Array<{ etiqueta: string; confirmado: boolean }>;
   resumen: string;
   comparacion: unknown;
 }
@@ -43,6 +47,7 @@ interface Props {
   datos: DatosInformeComparacion;
   onClose: () => void;
   onCreado: (informe: InformeDetalle) => void | Promise<void>;
+  inline?: boolean;
 }
 
 interface Formulario {
@@ -57,10 +62,15 @@ interface Formulario {
   incidentIds: number[];
 }
 
+const fechaHoy = () => {
+  const hoy = new Date();
+  return `${String(hoy.getDate()).padStart(2, '0')}/${String(
+    hoy.getMonth() + 1,
+  ).padStart(2, '0')}/${hoy.getFullYear()}`;
+};
+
 const crearFormulario = (datos: DatosInformeComparacion): Formulario => ({
-  titulo:
-    datos.titulo ||
-    `Informe de comparación — ${datos.sectorCodigo || 'Sector EPA'}`,
+  titulo: `Informe de detección de vuelo - ${fechaHoy()}`,
   tipo: datos.tipo,
   idSector: datos.idSector,
   fechaDesde: aFechaInput(datos.fechaDesde),
@@ -95,7 +105,12 @@ const esperarListo = async (idInforme: number) => {
   );
 };
 
-export const ModalCrearInforme = ({ datos, onClose, onCreado }: Props) => {
+export const ModalCrearInforme = ({
+  datos,
+  onClose,
+  onCreado,
+  inline = false,
+}: Props) => {
   const { user } = useAuth();
   const [formulario, setFormulario] = useState<Formulario>(() =>
     crearFormulario(datos),
@@ -220,16 +235,14 @@ export const ModalCrearInforme = ({ datos, onClose, onCreado }: Props) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[210] flex items-start justify-center overflow-y-auto bg-[#001a35]/70 p-4 pt-20 backdrop-blur-sm">
-      <button
-        type="button"
-        aria-label="Cerrar formulario de informe"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-
-      <article className="relative z-10 w-full max-w-4xl border border-white/20 bg-white shadow-[0_40px_100px_rgba(0,0,0,0.45)]">
+  const contenido = (
+    <article
+      className={
+        inline
+          ? 'w-full border-0 bg-white shadow-none'
+          : 'relative z-10 w-full max-w-4xl border border-white/20 bg-white shadow-[0_40px_100px_rgba(0,0,0,0.45)]'
+      }
+    >
         <header className="flex items-start justify-between gap-4 bg-[#003B5C] px-5 py-4 text-white">
           <div>
             <p className="text-[8px] font-black uppercase tracking-[0.2em] text-[#7DD3FC]">
@@ -369,7 +382,72 @@ export const ModalCrearInforme = ({ datos, onClose, onCreado }: Props) => {
               <div className="mt-3 border-l-2 border-[#0F766E] bg-slate-50 px-3 py-2.5 text-[10px] font-medium leading-relaxed text-slate-600">
                 {datos.resumen || 'Comparación registrada.'}
               </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-[#0F766E]/30 bg-[#0F766E]/10 px-2.5 py-1 text-[8px] font-black uppercase tracking-wider text-[#0F766E]">
+                  Método: {datos.metodoNombre ?? (datos.modulo === 'yolo' ? 'YOLOE' : 'Comparación visual')}
+                </span>
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[8px] font-bold uppercase tracking-wider text-slate-500">
+                  {datos.hallazgos?.filter((hallazgo) => hallazgo.confirmado).length ?? 0} hallazgos confirmados
+                </span>
+              </div>
+
+              {(datos.previewA || datos.previewB) && (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {datos.previewA && (
+                    <figure className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                      <img
+                        src={datos.previewA}
+                        alt="Imagen A"
+                        className="h-28 w-full object-cover"
+                      />
+                      <figcaption className="bg-white px-2 py-1 text-[8px] font-black uppercase tracking-wider text-[#003B5C]">
+                        Imagen A
+                      </figcaption>
+                    </figure>
+                  )}
+                  {datos.previewB && (
+                    <figure className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                      <img
+                        src={datos.previewB}
+                        alt="Imagen B"
+                        className="h-28 w-full object-cover"
+                      />
+                      <figcaption className="bg-white px-2 py-1 text-[8px] font-black uppercase tracking-wider text-[#003B5C]">
+                        Imagen B
+                      </figcaption>
+                    </figure>
+                  )}
+                </div>
+              )}
             </div>
+
+            {datos.hallazgos && datos.hallazgos.length > 0 && (
+              <div className="border-t border-slate-200 px-5 py-4">
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
+                  Hallazgos de la comparación
+                </p>
+                <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto">
+                  {datos.hallazgos.map((hallazgo, indice) => (
+                    <div
+                      key={`${hallazgo.etiqueta}-${indice}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-[9px] font-semibold text-slate-600"
+                    >
+                      <span className="min-w-0 truncate">{hallazgo.etiqueta}</span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[7px] font-black uppercase tracking-wider ${
+                          hallazgo.confirmado
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {hallazgo.confirmado ? 'Confirmado' : 'Propuesto'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="border-t border-slate-200 px-5 py-4">
               <div className="flex items-center justify-between gap-3">
@@ -473,7 +551,20 @@ export const ModalCrearInforme = ({ datos, onClose, onCreado }: Props) => {
             </footer>
           </>
         )}
-      </article>
+    </article>
+  );
+
+  if (inline) return contenido;
+
+  return (
+    <div className="fixed inset-0 z-[210] flex items-start justify-center overflow-y-auto bg-[#001a35]/70 p-4 pt-20 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="Cerrar formulario de informe"
+        onClick={onClose}
+        className="absolute inset-0 cursor-default"
+      />
+      {contenido}
     </div>
   );
 };

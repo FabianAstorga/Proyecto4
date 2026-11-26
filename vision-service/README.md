@@ -26,9 +26,12 @@ cd C:\Users\fabia\source\repos\WebGIS\vision-service
 ## Variables opcionales
 
 ```text
-YOLO_MODELO   yoloe-26s-seg.pt
-YOLO_CONF     0.05
-YOLO_IMGSZ    1280
+YOLO_MODELO         yoloe-26s-seg.pt
+YOLO_CONF           0.12
+YOLO_IMGSZ          1536
+YOLO_TILE           2      # rejilla NxN de recortes para fotos grandes
+YOLO_TILE_OVERLAP   0.12   # solape entre recortes
+YOLO_MAX_SIDE       6000   # limita memoria; 0 desactiva el limite
 ```
 
 ## Endpoint

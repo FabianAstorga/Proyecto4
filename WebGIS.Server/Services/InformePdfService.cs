@@ -211,8 +211,13 @@ public sealed class InformePdfService(
         if (comparacion.ValueKind != JsonValueKind.Object) return "Comparación registrada.";
 
         var modulo = comparacion.TryGetProperty("modulo", out var m) ? m.ToString() : "comparador";
+        var metodo = comparacion.TryGetProperty("metodoNombre", out var mn)
+            ? mn.ToString()
+            : comparacion.TryGetProperty("algoritmo", out var a)
+                ? a.ToString()
+                : modulo;
         var resumen = comparacion.TryGetProperty("resumen", out var r) ? r.ToString() : "";
-        var texto = $"Módulo: {modulo}. {resumen}";
+        var texto = $"Módulo: {modulo}. Método: {metodo}. {resumen}";
 
         if (comparacion.TryGetProperty("cambios", out var cambios) &&
             cambios.ValueKind == JsonValueKind.Array)

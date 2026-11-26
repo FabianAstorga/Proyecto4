@@ -329,9 +329,16 @@ public sealed class ComparadorService
 
         foreach (var circle in circles)
         {
-            var center = new Point(circle.X, circle.Y);
-            Cv2.Circle(marked, center, circle.Radius, new Scalar(0, 0, 255), 2, LineTypes.AntiAlias);
-            Cv2.Circle(marked, center, 2, new Scalar(0, 0, 255), -1, LineTypes.AntiAlias);
+            var x = Math.Max(0, circle.X - circle.Radius);
+            var y = Math.Max(0, circle.Y - circle.Radius);
+            var width = Math.Max(1, circle.Radius * 2);
+            var height = Math.Max(1, circle.Radius * 2);
+            Cv2.Rectangle(
+                marked,
+                new Rect(x, y, width, height),
+                new Scalar(0, 0, 255),
+                3,
+                LineTypes.AntiAlias);
         }
 
         if (!Cv2.ImEncode(".png", marked, out var png))

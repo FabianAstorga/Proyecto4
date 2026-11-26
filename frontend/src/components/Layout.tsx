@@ -47,9 +47,9 @@ export const Layout = () => {
       <main className="min-h-screen">
         <ModuloShell
           closing={closing}
-          cardClassName="h-[calc(100vh-9rem)] min-h-[560px] max-h-[860px] max-w-6xl"
+          cardClassName="layout-card max-w-6xl"
         >
-          <div className="relative h-full overflow-hidden">
+          <div className="relative">
             <AnimatePresence initial={false} custom={direction.current} mode="sync">
               <motion.div
                 key={location.pathname}
@@ -59,7 +59,7 @@ export const Layout = () => {
                 animate="center"
                 exit="exit"
                 transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-                className="absolute inset-0 overflow-y-auto will-change-transform"
+                className="relative min-h-full will-change-transform"
               >
                 <Outlet />
               </motion.div>
@@ -67,13 +67,7 @@ export const Layout = () => {
           </div>
         </ModuloShell>
       </main>
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex w-full max-w-[1500px] items-center justify-center px-5 py-5 md:px-8">
-          <p className="text-[9px] font-black uppercase tracking-[0.22em] text-slate-400">
-            Empresa Portuaria Arica · Prototipo
-          </p>
-        </div>
-      </footer>
+
     </div>
   );
 };

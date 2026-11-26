@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AlertCircle,
   ArrowRight,
   Check,
   ImagePlus,
@@ -234,17 +233,15 @@ export const Ingesta = () => {
     void agregarArchivos(event.dataTransfer.files);
   };
 
-  const imagenesSinDron = items.filter((item) => item.esDron === false).length;
-
   return (
-    <div className="min-h-full bg-white/95">
+    <div className="page-fill flex flex-col bg-white/95">
       <ModuloHeader
         icon={ImagePlus}
         title="Ingesta de imágenes"
         subtitle="Selecciona o arrastra las imágenes del vuelo. Puedes guardar el lote sin ir al comparador y cargar más vuelos cuando quieras."
       />
 
-      <div className="p-4 md:p-6">
+      <div className="flex flex-1 flex-col p-4 md:p-6">
         <div className="mb-4 flex flex-col gap-2 border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <label
             htmlFor="sector-ingesta"
@@ -270,27 +267,6 @@ export const Ingesta = () => {
             ))}
           </select>
         </div>
-
-        {imagenesSinDron > 0 && (
-          <div
-            role="status"
-            className="mb-4 flex items-start gap-3 border border-amber-300 bg-amber-50 px-4 py-3"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-800">
-                Imágenes sin metadatos de dron
-              </p>
-              <p className="mt-1 text-[10px] font-medium text-amber-800">
-                {imagenesSinDron === 1
-                  ? '1 imagen no es una imagen del dron.'
-                  : `${imagenesSinDron} imágenes no son imágenes del dron.`}{' '}
-                Se guardarán igualmente, pero no se usarán metadatos de vuelo
-                para ellas.
-              </p>
-            </div>
-          </div>
-        )}
 
         {hayBorrador && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border border-amber-200 bg-amber-50 px-4 py-3">
@@ -333,7 +309,7 @@ export const Ingesta = () => {
           onDragLeave={() => setDragging(false)}
           onDrop={manejarSoltar}
           className={cn(
-            'relative h-[360px] cursor-pointer overflow-hidden border-2 border-dashed bg-slate-50 outline-none transition-colors md:h-[420px]',
+            'relative min-h-[360px] flex-1 cursor-pointer overflow-hidden border-2 border-dashed bg-slate-50 outline-none transition-colors md:min-h-[420px]',
             dragging
               ? 'border-[#0F766E] bg-emerald-50'
               : 'border-slate-300 hover:border-[#0F766E]/60 hover:bg-emerald-50/20',
@@ -367,7 +343,7 @@ export const Ingesta = () => {
               </div>
             </div>
           ) : (
-            <div className="h-full overflow-y-auto p-3 pr-2">
+            <div className="p-3 pr-2">
               <div
                 ref={gridRef}
                 className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"

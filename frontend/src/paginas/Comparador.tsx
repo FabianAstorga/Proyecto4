@@ -1,25 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   FilePlus2,
   Images,
   Layers,
   Loader2,
-  MapPin,
   RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
 import { ModuloButton } from '@/components/ModuloButton';
 import { ModuloHeader } from '@/components/ModuloHeader';
-import type { DatosInformeComparacion } from '@/components/ModalCrearInforme';
+import {
+  ModalCrearInforme,
+  type DatosInformeComparacion,
+} from '@/components/ModalCrearInforme';
 import { YoloResultado, type CambioRect } from '@/components/YoloResultado';
-import { Cortina, ImpresionComparacion } from '@/components/Comparador';
+import { ImpresionComparacion } from '@/components/Comparador';
 import { getSector } from '@/mocks/data';
 import {
   compararArchivos,
@@ -34,6 +38,7 @@ import {
 import { ingestaDraftService } from '@/services/ingestaDraft.service';
 import { reporteDraftService } from '@/services/reporteDraft.service';
 import { comparacionesService } from '@/services/comparaciones.service';
+import type { InformeDetalle } from '@/services/reports.service';
 import {
   compararConYolo,
   type ComparacionYolo,
@@ -41,7 +46,7 @@ import {
 import type { Capture, SectorId } from '@/types';
 import { cn } from '@/utils/format';
 
-type ComparadorModo = 'lote' | 'imagenes' | 'zona';
+type ComparadorModo = 'lote' | 'imagenes';
 type MetodoComparacion = AlgoritmoComparador | 'yolo';
 type Paso = 1 | 2 | 3;
 
@@ -90,12 +95,6 @@ const esMetodoComparacion = (
   valor === 'ratio' ||
   valor === 'hibrido' ||
   valor === 'yolo';
-
-const PASOS: Array<{ numero: Paso; label: string }> = [
-  { numero: 1, label: 'Origen' },
-  { numero: 2, label: 'Imágenes A y B' },
-  { numero: 3, label: 'Comparación' },
-];
 
 const SECTOR_IDS: Record<string, SectorId> = {
   'ZEAP-C': 'zeap-c',
@@ -222,7 +221,7 @@ export const Comparador = () => {
   const queryBorrador = searchParams.get('borrador');
   const queryPaso = searchParams.get('paso') === '2' ? 2 : 1;
   const modoInicial: ComparadorModo =
-    queryModo === 'imagenes' || queryModo === 'zona' ? queryModo : 'lote';
+    queryModo === 'imagenes' ? 'imagenes' : 'lote';
   const metodoInicial: MetodoComparacion = esMetodoComparacion(queryMetodo)
     ? queryMetodo
     : 'yolo';
@@ -239,8 +238,18 @@ export const Comparador = () => {
   const [fotoA, setFotoA] = useState<FotografiaGaleria | null>(null);
   const [fotoB, setFotoB] = useState<FotografiaGaleria | null>(null);
   const [urlProcesada, setUrlProcesada] = useState<string | null>(null);
+  const [vistaClasica, setVistaClasica] = useState<'A' | 'B'>('B');
   const [procesando, setProcesando] = useState(false);
   const [errorProceso, setErrorProceso] = useState<string | null>(null);
+  const [datosInforme, setDatosInforme] =
+    useState<DatosInformeComparacion | null>(null);
+  const [mostrandoInforme, setMostrandoInforme] = useState(false);
+  const [sidePanel, setSidePanel] = useState<HTMLElement | null>(null);
+  const [esEscritorio, setEsEscritorio] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 1024px)').matches,
+  );
 
   const [promptYolo, setPromptYolo] = useState(PROMPT_AUTOMATICO);
   const [modoAutomaticoYolo, setModoAutomaticoYolo] = useState(true);
@@ -258,7 +267,7 @@ export const Comparador = () => {
   const usaBorrador = Boolean(fotoA?.archivo || fotoB?.archivo);
 
   useEffect(() => {
-    if (queryModo !== 'lote' && queryModo !== 'imagenes' && queryModo !== 'zona') {
+    if (queryModo !== 'lote' && queryModo !== 'imagenes') {
       return;
     }
 
@@ -274,6 +283,23 @@ export const Comparador = () => {
       setMetodo(queryMetodo);
     }
   }, [queryMetodo]);
+
+  useEffect(() => {
+    document.body.classList.toggle(
+      'comparador-resultado',
+      paso === 3 && !mostrandoInforme,
+    );
+    return () => document.body.classList.remove('comparador-resultado');
+  }, [paso, mostrandoInforme]);
+
+  useEffect(() => {
+    setSidePanel(document.getElementById('modulo-side-panel'));
+    const media = window.matchMedia('(min-width: 1024px)');
+    const actualizar = () => setEsEscritorio(media.matches);
+    actualizar();
+    media.addEventListener('change', actualizar);
+    return () => media.removeEventListener('change', actualizar);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -534,8 +560,6 @@ export const Comparador = () => {
 
   const cambiarVuelo = (value: string) => {
     setIdVuelo(value);
-    setFotoA(null);
-    setFotoB(null);
   };
 
   const seleccionarFoto = (slot: 'A' | 'B', foto: FotografiaGaleria) => {
@@ -555,9 +579,33 @@ export const Comparador = () => {
     fotoA?.sectorCodigo ?? vueloSeleccionado?.sectorCodigo ?? '';
 
   const abrirRutaInforme = (datos: DatosInformeComparacion) => {
-    reporteDraftService.guardar(datos);
-    navigate('/reportes/nuevo', {
-      state: { datosInforme: datos },
+    setDatosInforme(datos);
+    setMostrandoInforme(true);
+  };
+
+  const cerrarInforme = () => {
+    setMostrandoInforme(false);
+    setDatosInforme(null);
+  };
+
+  const alCrearInforme = async (informe: InformeDetalle) => {
+    const borrador = ingestaDraftService.obtener();
+
+    if (borrador) {
+      try {
+        await ingestaService.crearVuelo(
+          borrador.idSector,
+          borrador.fotos.map((foto) => foto.file),
+        );
+        ingestaDraftService.limpiar();
+      } catch {
+        // El informe ya fue creado; el lote local puede volver a cargarse.
+      }
+    }
+
+    reporteDraftService.limpiar();
+    navigate('/reportes', {
+      state: { abrirInforme: informe.idInforme },
     });
   };
 
@@ -578,12 +626,17 @@ export const Comparador = () => {
       sectorCodigo: sectorCodigoComparacion,
       fechaDesde: fechaA,
       fechaHasta: fechaB,
-      titulo: `Informe de comparación — ${sectorCodigoComparacion || 'Sector EPA'}`,
+      titulo: `Informe de comparación - ${sectorCodigoComparacion || 'Sector EPA'}`,
       tipo: 'Comparación visual',
+      metodoNombre: metodoLabel,
+      previewA: fotoA.url,
+      previewB: urlProcesada ?? fotoB.url,
+      hallazgos: [],
       resumen,
       comparacion: {
         modulo: 'comparador',
         algoritmo: metodo,
+        metodoNombre: metodoLabel,
         imagenA: fotoA.nombreArchivo,
         imagenB: fotoB.nombreArchivo,
         fechaA,
@@ -596,7 +649,7 @@ export const Comparador = () => {
     });
   };
 
-  const abrirInformeYolo = () => {
+  const abrirInformeYolo = (cambiosActuales: CambioRect[] = cambiosYolo) => {
     if (!resultadoYolo || !fotoA || !fotoB) return;
 
     const fechaA = fechaCorta(fotoA.fechaCaptura);
@@ -612,11 +665,19 @@ export const Comparador = () => {
       sectorCodigo: sectorCodigoComparacion,
       fechaDesde: fechaA,
       fechaHasta: fechaB,
-      titulo: `Informe de detección YOLOE — ${sectorCodigoComparacion || 'Sector EPA'}`,
+      titulo: `Informe de detección YOLOE - ${sectorCodigoComparacion || 'Sector EPA'}`,
       tipo: 'Detección YOLOE',
+      metodoNombre: 'YOLOE',
+      previewA: fotoA.url,
+      previewB: fotoB.url,
+      hallazgos: cambiosActuales.map((cambio) => ({
+        etiqueta: cambio.etiqueta,
+        confirmado: cambio.confirmado,
+      })),
       resumen,
       comparacion: {
         modulo: 'yolo',
+        metodoNombre: 'YOLOE',
         prompt: resultadoYolo.prompt,
         automatico: modoAutomaticoYolo,
         imagenA: fotoA.nombreArchivo,
@@ -625,28 +686,20 @@ export const Comparador = () => {
         fechaB,
         circulos: resultadoYolo.circulos.length,
         resumen,
-        cambios: cambiosYolo,
-        confirmados: cambiosYolo.filter((cambio) => cambio.confirmado).length,
+        cambios: cambiosActuales,
+        confirmados: cambiosActuales.filter((cambio) => cambio.confirmado).length,
         sector: sectorCodigoComparacion,
       },
     });
   };
 
-  const abrirInformeActual = () => {
+  const abrirInformeActual = (cambiosActuales?: CambioRect[]) => {
     if (esYolo) {
-      abrirInformeYolo();
+      abrirInformeYolo(cambiosActuales);
     } else {
       abrirInformeComparacion();
     }
   };
-
-  const puedeContinuar =
-    (modo === 'lote'
-      ? Boolean(idVuelo) && fotosFiltradas.length > 0
-      : modo === 'imagenes'
-        ? fotos.length > 0
-        : false) &&
-    (metodo !== 'yolo' || Boolean(promptFinal));
 
   const puedeAplicar =
     Boolean(fotoA && fotoB) &&
@@ -654,122 +707,177 @@ export const Comparador = () => {
     (metodo !== 'yolo' || Boolean(promptFinal));
 
   const sinDatos = !cargando && fotos.length === 0;
+  const metodoLabel =
+    METODOS.find((opcion) => opcion.value === metodo)?.label ?? metodo;
+
+  const panelMetadatos = comparacion ? (
+    <aside className="flex h-full flex-col overflow-x-hidden bg-[#002855] text-white shadow-2xl">
+      <header className="border-b border-white/10 bg-[#001a35] px-4 py-3">
+        <p className="text-[8px] font-black uppercase tracking-[0.18em] text-[#7DD3FC]">
+          Comparación clásica
+        </p>
+        <p className="mt-1 text-sm font-black uppercase tracking-tight">
+          {metodoLabel}
+        </p>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3">
+        {[fotoA, fotoB].map((foto, index) =>
+          foto ? (
+            <article
+              key={`${foto.idFoto}-${index}`}
+              className="overflow-hidden rounded-xl bg-white text-slate-700 shadow-lg"
+            >
+              <div className="flex items-center gap-3 border-b border-slate-100 p-2.5">
+                <img
+                  src={foto.url}
+                  alt={foto.nombreArchivo}
+                  className="h-12 w-16 rounded-lg object-cover"
+                />
+                <div className="min-w-0">
+                  <p className="text-[8px] font-black uppercase tracking-wider text-[#0F766E]">
+                    Imagen {index === 0 ? 'A' : 'B'}
+                  </p>
+                  <p className="truncate text-[10px] font-black uppercase text-[#003B5C]">
+                    {foto.nombreArchivo}
+                  </p>
+                </div>
+              </div>
+              <dl className="space-y-1.5 p-3 text-[9px]">
+                <FilaMetadato etiqueta="Lote" valor={foto.codigoVuelo} />
+                <FilaMetadato etiqueta="Sector" valor={foto.sectorCodigo} />
+                <FilaMetadato
+                  etiqueta="Fecha"
+                  valor={new Date(foto.fechaCaptura).toLocaleString('es-CL')}
+                />
+                <FilaMetadato
+                  etiqueta="Dimensiones"
+                  valor={formatearDimensiones(foto)}
+                />
+                <FilaMetadato
+                  etiqueta="Tamaño"
+                  valor={formatearBytes(foto.tamanoBytes)}
+                />
+                {foto.esImagenDron ? (
+                  <>
+                    <FilaMetadato
+                      etiqueta="Cámara"
+                      valor={foto.modeloCamara ?? 'Sin dato'}
+                    />
+                    <FilaMetadato
+                      etiqueta="GPS"
+                      valor={
+                        foto.latitud != null && foto.longitud != null
+                          ? `${foto.latitud.toFixed(6)}, ${foto.longitud.toFixed(6)}`
+                          : 'Sin dato'
+                      }
+                    />
+                    <FilaMetadato
+                      etiqueta="Altitud"
+                      valor={
+                        foto.altitudRelativa != null
+                          ? `${foto.altitudRelativa.toFixed(1)} m`
+                          : 'Sin dato'
+                      }
+                    />
+                    <FilaMetadato
+                      etiqueta="RTK"
+                      valor={
+                        foto.rtkEstado ??
+                        (foto.rtkStdLat != null
+                          ? `±${foto.rtkStdLat.toFixed(2)} m`
+                          : 'Sin dato')
+                      }
+                    />
+                    <FilaMetadato
+                      etiqueta="GSD"
+                      valor={
+                        foto.gsdCmPx != null
+                          ? `${foto.gsdCmPx.toFixed(2)} cm/px`
+                          : 'Sin dato'
+                      }
+                    />
+                  </>
+                ) : (
+                  <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-[8px] font-bold text-amber-700">
+                    Sin metadatos de dron
+                  </p>
+                )}
+              </dl>
+            </article>
+          ) : null,
+        )}
+      </div>
+
+      <div className="border-t border-white/10 p-3">
+        <button
+          type="button"
+          onClick={() => abrirInformeActual()}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white bg-white px-3 py-2.5 text-[9px] font-black uppercase tracking-wider text-[#002855] transition-colors hover:bg-slate-100"
+        >
+          <FilePlus2 className="h-4 w-4" />
+          Crear informe
+        </button>
+      </div>
+    </aside>
+  ) : null;
 
   return (
     <>
-      <div className="min-h-full bg-white/95">
-        <ModuloHeader
-          icon={Columns2}
-          title={
-            <>
-              Comparador <span className="text-[#7DD3FC]">visual</span>
-            </>
+      <div
+        className={
+          paso === 3
+            ? mostrandoInforme
+              ? 'min-h-full bg-transparent'
+              : 'comparador-panel-resultado bg-transparent'
+            : 'page-fill flex flex-col bg-white/95'
+        }
+      >
+        {paso !== 3 && (
+          <ModuloHeader
+            icon={Columns2}
+            title={
+              <>
+                Comparador <span className="text-[#7DD3FC]">visual</span>
+              </>
+            }
+            subtitle="Elige el método de comparación para las imágenes del vuelo."
+          />
+        )}
+
+        <div
+          className={
+            paso === 3
+              ? cn(
+                  'h-full p-0',
+                  !mostrandoInforme && 'flex items-center justify-center',
+                )
+              : 'flex flex-1 flex-col p-4 md:p-6'
           }
-          subtitle="Selecciona un lote o fotografías ya cargadas, define A y B y elige el método clásico o YOLOE."
-        />
-
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 md:px-6">
-          <div className="flex items-center gap-2">
-            {PASOS.map((item, index) => {
-              const activo = paso === item.numero;
-              const completado = paso > item.numero;
-
-              return (
-                <div key={item.numero} className="flex flex-1 items-center gap-2">
-                  <span
-                    className={cn(
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-full text-[10px] font-black',
-                      activo
-                        ? 'bg-[#003B5C] text-white'
-                        : completado
-                          ? 'bg-[#0F766E] text-white'
-                          : 'bg-slate-200 text-slate-500',
-                    )}
-                  >
-                    {completado ? <Check className="h-3.5 w-3.5" /> : item.numero}
-                  </span>
-                  <span
-                    className={cn(
-                      'hidden text-[9px] font-black uppercase tracking-[0.14em] sm:block',
-                      activo
-                        ? 'text-[#003B5C]'
-                        : completado
-                          ? 'text-[#0F766E]'
-                          : 'text-slate-400',
-                    )}
-                  >
-                    {item.label}
-                  </span>
-                  {index < PASOS.length - 1 && (
-                    <span
-                      className={cn(
-                        'mx-1 h-px flex-1',
-                        paso > item.numero ? 'bg-[#0F766E]/30' : 'bg-slate-200',
-                      )}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="p-4 md:p-6">
+        >
           {paso === 1 && (
-            <section className="border border-slate-200 bg-white shadow-sm">
-              <header className="flex items-center gap-4 border-b border-slate-200 px-4 py-4 md:px-6">
-                <span className="grid h-10 w-10 shrink-0 place-items-center bg-[#002855] text-sm font-black text-white">
-                  01
-                </span>
-                <div>
-                  <h2 className="text-xl font-black uppercase leading-none tracking-tighter text-[#002855] md:text-2xl">
-                    Selecciona el origen
-                  </h2>
-                  <p className="mt-1 text-[10px] font-medium text-slate-500">
-                    Elige si compararás un lote completo, imágenes sueltas o una zona.
-                  </p>
-                </div>
+            <section className="flex flex-1 flex-col border border-slate-200 bg-white shadow-sm">
+              <header className="border-b border-slate-200 px-4 py-5 md:px-6">
+                <h2 className="text-xl font-black uppercase leading-none tracking-tighter text-[#002855] md:text-2xl">
+                  Selecciona el Método
+                </h2>
+                <p className="mt-2 text-[10px] font-medium text-slate-500">
+                  Elige cómo comparar las imágenes del vuelo.
+                </p>
               </header>
 
-              <div className="space-y-5 p-4 md:p-6">
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <ModoBoton
-                    active={modo === 'lote'}
-                    icon={Layers}
-                    label="Por lote"
-                    onClick={() => cambiarModo('lote')}
-                  />
-                  <ModoBoton
-                    active={modo === 'imagenes'}
-                    icon={Images}
-                    label="Por imagen"
-                    onClick={() => cambiarModo('imagenes')}
-                  />
-                  <ModoBoton
-                    active={modo === 'zona'}
-                    icon={MapPin}
-                    label="Por zona"
-                    hint="Pronto"
-                    onClick={() => cambiarModo('zona')}
-                  />
-                </div>
-
-                <div className="border border-slate-200 bg-slate-50 p-3">
-                  <p className="mb-2 text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
-                    Método de comparación
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {METODOS.map((opcion) => (
-                      <OpcionAlgoritmo
-                        key={opcion.value}
-                        active={metodo === opcion.value}
-                        label={opcion.label}
-                        description={opcion.description}
-                        value={opcion.value}
-                        onChange={setMetodo}
-                      />
-                    ))}
-                  </div>
+              <div className="flex flex-1 flex-col space-y-5 p-4 md:p-6">
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {METODOS.map((opcion) => (
+                    <OpcionAlgoritmo
+                      key={opcion.value}
+                      active={metodo === opcion.value}
+                      label={opcion.label}
+                      description={opcion.description}
+                      value={opcion.value}
+                      onChange={setMetodo}
+                    />
+                  ))}
                 </div>
 
                 {esYolo && (
@@ -782,7 +890,7 @@ export const Comparador = () => {
                             Clases YOLOE
                           </p>
                           <p className="mt-0.5 text-[9px] font-medium text-slate-500">
-                            Se aplicarán sobre las imágenes A y B que elijas en el paso 2.
+                            Se aplicarán sobre las imágenes A y B elegidas.
                           </p>
                         </div>
                       </div>
@@ -844,22 +952,91 @@ export const Comparador = () => {
                         Texto interno: patio de contenedores, pila de contenedores y terminal de camiones.
                       </p>
                     )}
-                    <p className="mt-2 text-[9px] font-medium uppercase tracking-[0.12em] text-slate-400">
-                      Precisión: análisis en mosaico 2×2 para detectar objetos pequeños.
-                    </p>
+                  </div>
+                )}
+
+                {errorCarga && (
+                  <div
+                    role="alert"
+                    className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
+                  >
+                    {errorCarga}
+                  </div>
+                )}
+              </div>
+
+              <footer className="flex justify-end border-t border-slate-200 px-4 py-3 md:px-6">
+                <ModuloButton
+                  onClick={() => setPaso(2)}
+                  disabled={metodo === 'yolo' && !promptFinal}
+                >
+                  Continuar
+                  <ArrowRight className="h-4 w-4" />
+                </ModuloButton>
+              </footer>
+            </section>
+          )}
+
+          {paso === 2 && (
+            <section className="flex flex-1 flex-col border border-slate-200 bg-white shadow-sm">
+              <header className="border-b border-slate-200 px-4 py-5 md:px-6">
+                <h2 className="text-xl font-black uppercase leading-none tracking-tighter text-[#002855] md:text-2xl">
+                  Elige las imágenes A y B
+                </h2>
+                <p className="mt-2 text-[10px] font-medium text-slate-500">
+                  Usa los botones de cada fila para asignar una imagen a cada lado.
+                </p>
+              </header>
+
+              <div className="flex flex-1 flex-col p-4 md:p-6">
+                <div className="mb-4 flex flex-wrap items-center gap-2">
+                  <span className="mr-1 text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
+                    Organizar
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => cambiarModo('lote')}
+                    className={`rounded-full border px-3 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                      modo === 'lote'
+                        ? 'border-[#003B5C] bg-[#003B5C] text-white'
+                        : 'border-slate-200 bg-white text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E]'
+                    }`}
+                  >
+                    Por lote
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cambiarModo('imagenes')}
+                    className={`rounded-full border px-3 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                      modo === 'imagenes'
+                        ? 'border-[#003B5C] bg-[#003B5C] text-white'
+                        : 'border-slate-200 bg-white text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E]'
+                    }`}
+                  >
+                    Todas las imágenes
+                  </button>
+                </div>
+
+                {modo === 'imagenes' && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-sky-200 bg-sky-50 px-3 py-2.5">
+                    <span className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-sky-800">
+                      <Images className="h-3.5 w-3.5" />
+                      Todas las imágenes del sistema
+                    </span>
+                    <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-sky-700/70">
+                      {fotos.length} imágenes · {lotesConFotos} lotes
+                    </span>
                   </div>
                 )}
 
                 {modo === 'lote' && (
-                  <div className="flex flex-col gap-3 border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mb-4 flex flex-col gap-3 border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
-                        Lote de ingesta
+                        Lote visible
                       </p>
                       <p className="mt-1 text-[10px] font-medium text-slate-400">
-                        {vueloSeleccionado
-                          ? `${vueloSeleccionado.totalArchivos} imágenes`
-                          : 'Selecciona un lote cargado'}
+                        Cambia de lote sin perder las imágenes A y B ya elegidas.
                       </p>
                     </div>
                     <select
@@ -877,78 +1054,6 @@ export const Comparador = () => {
                         </option>
                       ))}
                     </select>
-                  </div>
-                )}
-
-                {modo === 'imagenes' && (
-                  <div className="border border-sky-200 bg-sky-50 px-4 py-3 text-[10px] font-medium leading-relaxed text-sky-800">
-                    Se mostrarán todas las fotografías almacenadas en el sistema,
-                    combinando todos los lotes. Actualmente hay {fotos.length}{' '}
-                    imágenes en {lotesConFotos} lotes.
-                  </div>
-                )}
-
-                {modo === 'zona' && (
-                  <div className="flex flex-col items-center justify-center gap-3 border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center">
-                    <MapPin className="h-7 w-7 text-slate-400" />
-                    <p className="text-sm font-black text-slate-600">
-                      Comparación por zona
-                    </p>
-                    <p className="max-w-md text-[11px] font-medium text-slate-500">
-                      Estará disponible cuando las fotografías tengan coordenadas
-                      geográficas y podamos filtrarlas con PostGIS.
-                    </p>
-                  </div>
-                )}
-
-                {errorCarga && (
-                  <div
-                    role="alert"
-                    className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
-                  >
-                    {errorCarga}
-                  </div>
-                )}
-              </div>
-
-              <footer className="flex justify-end border-t border-slate-200 px-4 py-3 md:px-6">
-                <ModuloButton
-                  onClick={() => setPaso(2)}
-                  disabled={!puedeContinuar}
-                >
-                  Continuar
-                  <ArrowRight className="h-4 w-4" />
-                </ModuloButton>
-              </footer>
-            </section>
-          )}
-
-          {paso === 2 && (
-            <section className="border border-slate-200 bg-white shadow-sm">
-              <header className="flex items-center gap-4 border-b border-slate-200 px-4 py-4 md:px-6">
-                <span className="grid h-10 w-10 shrink-0 place-items-center bg-[#002855] text-sm font-black text-white">
-                  02
-                </span>
-                <div>
-                  <h2 className="text-xl font-black uppercase leading-none tracking-tighter text-[#002855] md:text-2xl">
-                    Elige las imágenes A y B
-                  </h2>
-                  <p className="mt-1 text-[10px] font-medium text-slate-500">
-                    Usa los botones de cada fila para asignar una imagen a cada lado.
-                  </p>
-                </div>
-              </header>
-
-              <div className="p-4 md:p-6">
-                {modo === 'imagenes' && (
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-sky-200 bg-sky-50 px-3 py-2.5">
-                    <span className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-sky-800">
-                      <Images className="h-3.5 w-3.5" />
-                      Todas las imágenes del sistema
-                    </span>
-                    <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-sky-700/70">
-                      {fotos.length} imágenes · {lotesConFotos} lotes
-                    </span>
                   </div>
                 )}
 
@@ -1115,127 +1220,115 @@ export const Comparador = () => {
             </section>
           )}
 
-          {paso === 3 && (
-            <section className="border border-slate-200 bg-white shadow-sm">
-              <div className="space-y-5 p-4 md:p-6">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <ResumenSeleccion
-                    slot="A"
-                    foto={fotoA}
-                    onClear={() => {
-                      setFotoA(null);
-                      setPaso(2);
-                    }}
-                  />
-                  <ResumenSeleccion
-                    slot="B"
-                    foto={fotoB}
-                    onClear={() => {
-                      setFotoB(null);
-                      setPaso(2);
-                    }}
-                  />
-                </div>
-
-                {advertenciaMetadatos && (
-                  <div
-                    role="status"
-                    className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900"
-                  >
-                    {advertenciaMetadatos}
+          {paso === 3 &&
+            (mostrandoInforme && datosInforme ? (
+              <div className="min-h-full w-full">
+                <ModalCrearInforme
+                  datos={datosInforme}
+                  onClose={cerrarInforme}
+                  onCreado={alCrearInforme}
+                  inline
+                />
+              </div>
+            ) : esYolo ? (
+              <div className="mx-auto h-full w-full max-w-[1600px]">
+                {procesandoYolo && !resultadoYolo && (
+                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
+                    <RefreshCw className="h-6 w-6 animate-spin text-[#0F766E]" />
+                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
+                      Procesando imágenes con YOLOE…
+                    </p>
                   </div>
                 )}
 
-                {esYolo ? (
-                  <>
-                    {procesandoYolo && (
-                      <div className="flex items-center gap-3 border border-sky-200 bg-sky-50 px-4 py-3 text-sky-800">
-                        <RefreshCw className="h-4 w-4 animate-spin" />
-                        <p className="text-[10px] font-black uppercase tracking-[0.16em]">
-                          Analizando imágenes con YOLOE y detectando cambios…
-                        </p>
-                      </div>
-                    )}
+                {errorYolo && (
+                  <div className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+                    {errorYolo}
+                  </div>
+                )}
 
-                    {errorYolo && (
-                      <div
-                        role="alert"
-                        className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
-                      >
-                        {errorYolo}
-                      </div>
-                    )}
-
-                    {resultadoYolo && fotoA && fotoB && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 14 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.35, ease: 'easeOut' }}
-                      >
-                        <YoloResultado
-                          resultado={resultadoYolo}
-                          urlA={fotoA.url}
-                          urlB={fotoB.url}
-                          onCambiosChange={setCambiosYolo}
-                        />
-                      </motion.div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {procesando && (
-                      <div className="flex items-center gap-3 border border-sky-200 bg-sky-50 px-4 py-3 text-sky-800">
-                        <RefreshCw className="h-4 w-4 animate-spin" />
-                        <p className="text-[10px] font-black uppercase tracking-[0.16em]">
-                          Procesando imágenes y detectando cambios…
-                        </p>
-                      </div>
-                    )}
-
-                    {errorProceso && (
-                      <div
-                        role="alert"
-                        className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
-                      >
-                        {errorProceso}
-                      </div>
-                    )}
-
-                    {comparacion && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 14 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.35, ease: 'easeOut' }}
-                        className="space-y-3"
-                      >
-                        <div className="border border-white/10 bg-[#001a35] p-2 shadow-2xl md:p-3">
-                          <Cortina
-                            key={`${comparacion.captureA.id}-${comparacion.captureB.id}`}
-                            captureA={comparacion.captureA}
-                            captureB={comparacion.captureB}
-                          />
-                        </div>
-                      </motion.div>
-                    )}
-                  </>
+                {resultadoYolo && fotoA && fotoB && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    className="h-full"
+                  >
+                    <YoloResultado
+                      resultado={resultadoYolo}
+                      urlA={fotoA.url}
+                      urlB={fotoB.url}
+                      onGenerarInforme={abrirInformeActual}
+                      onCambiosChange={setCambiosYolo}
+                    />
+                  </motion.div>
                 )}
               </div>
+            ) : (
+              <div className="mx-auto h-full w-full max-w-[1600px]">
+                {procesando && (
+                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
+                    <RefreshCw className="h-6 w-6 animate-spin text-[#0F766E]" />
+                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
+                      Procesando imágenes…
+                    </p>
+                  </div>
+                )}
 
-              <footer className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 md:px-6">
-                <ModuloButton variant="secondary" onClick={() => setPaso(2)}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Volver a selección
-                </ModuloButton>
-                <ModuloButton
-                  onClick={abrirInformeActual}
-                  disabled={esYolo ? !resultadoYolo : !comparacion}
-                >
-                  <FilePlus2 className="h-4 w-4" />
-                  Crear informe
-                </ModuloButton>
-              </footer>
-            </section>
-          )}
+                {errorProceso && (
+                  <div className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+                    {errorProceso}
+                  </div>
+                )}
+
+                {comparacion && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    className="relative h-full"
+                  >
+                    <div className="relative h-full overflow-hidden border border-white/10 bg-[#001a35] shadow-2xl">
+                      <img
+                        src={
+                          vistaClasica === 'A'
+                            ? comparacion.captureA.src
+                            : comparacion.captureB.src
+                        }
+                        alt={`Imagen ${vistaClasica}`}
+                        className="block h-full w-full object-fill"
+                      />
+                      <span className="pointer-events-none absolute left-3 top-3 z-20 border border-white/15 bg-black/25 px-2 py-1.5 text-[8px] font-black uppercase tracking-[0.16em] text-white/75 backdrop-blur-sm">
+                        Imagen {vistaClasica}
+                      </span>
+                      <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setVistaClasica('A')}
+                          aria-label="Ver imagen A"
+                          className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+                        >
+                          <ChevronLeft className="h-5 w-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVistaClasica('B')}
+                          aria-label="Ver imagen B"
+                          className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+                        >
+                          <ChevronRight className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {comparacion &&
+                  (esEscritorio && sidePanel
+                    ? createPortal(panelMetadatos, sidePanel)
+                    : <div className="mt-4">{panelMetadatos}</div>)}
+              </div>
+            ))}
         </div>
       </div>
 
@@ -1249,6 +1342,23 @@ export const Comparador = () => {
     </>
   );
 };
+
+const FilaMetadato = ({
+  etiqueta,
+  valor,
+}: {
+  etiqueta: string;
+  valor: string;
+}) => (
+  <div className="flex items-start justify-between gap-3">
+    <dt className="shrink-0 text-[8px] font-black uppercase tracking-wider text-slate-400">
+      {etiqueta}
+    </dt>
+    <dd className="min-w-0 break-words text-right text-[9px] font-semibold text-slate-600">
+      {valor}
+    </dd>
+  </div>
+);
 
 const OpcionAlgoritmo = ({
   active,
@@ -1301,50 +1411,6 @@ const OpcionAlgoritmo = ({
       </span>
     </span>
   </label>
-);
-
-const ModoBoton = ({
-  active,
-  icon: Icon,
-  label,
-  hint,
-  onClick,
-}: {
-  active: boolean;
-  icon: typeof Layers;
-  label: string;
-  hint?: string;
-  onClick: () => void;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={cn(
-      'flex items-center justify-between gap-3 border px-4 py-3 text-left transition-colors',
-      active
-        ? 'border-[#003B5C] bg-[#003B5C] text-white'
-        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50',
-    )}
-  >
-    <span className="flex items-center gap-2.5">
-      <Icon className="h-4 w-4" />
-      <span className="text-[10px] font-black uppercase tracking-[0.16em]">
-        {label}
-      </span>
-    </span>
-    {hint && (
-      <span
-        className={cn(
-          'border px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider',
-          active
-            ? 'border-white/20 text-white/70'
-            : 'border-slate-200 text-slate-400',
-        )}
-      >
-        {hint}
-      </span>
-    )}
-  </button>
 );
 
 const SelectorFotoBoton = ({

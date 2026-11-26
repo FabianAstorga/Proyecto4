@@ -204,15 +204,15 @@ export const Reportes = () => {
   };
 
   return (
-    <div className="min-h-full bg-white/95">
+    <div className="page-fill flex flex-col bg-white/95">
       <ModuloHeader
         icon={FileText}
         title="Informes"
         subtitle="Consulta los informes generados y abre su detalle sin salir de la bandeja."
       />
 
-      <div className="p-4 md:p-6">
-        <section className="border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-1 flex-col p-4 md:p-6">
+        <section className="flex flex-1 flex-col border border-slate-200 bg-white shadow-sm">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
             <div>
               <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">

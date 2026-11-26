@@ -4,7 +4,16 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { FileText, ChevronLeft, ChevronRight, MousePointer2, RotateCcw, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Eye,
+  EyeOff,
+  FileText,
+  ChevronLeft,
+  ChevronRight,
+  MousePointer2,
+  Trash2,
+} from 'lucide-react';
 import type {
   ComparacionYolo,
   DeteccionImagenYolo,
@@ -41,7 +50,7 @@ interface Props {
   resultado: ComparacionYolo;
   urlA: string;
   urlB: string;
-  onGenerarInforme?: () => void;
+  onGenerarInforme?: (cambios: CambioRect[]) => void;
   generandoInforme?: boolean;
   onCambiosChange?: (cambios: CambioRect[]) => void;
 }
@@ -135,6 +144,7 @@ export const YoloResultado = ({
 }: Props) => {
   const [vistaCambios, setVistaCambios] = useState(true);
   const [vistaImagen, setVistaImagen] = useState<'A' | 'B'>('B');
+  const [mostrarRecuadros, setMostrarRecuadros] = useState(true);
   const [modoAgregar, setModoAgregar] = useState(false);
   const [cambioHover, setCambioHover] = useState<string | null>(null);
   const [cambioSeleccionado, setCambioSeleccionado] = useState<string | null>(
@@ -143,6 +153,24 @@ export const YoloResultado = ({
   const [cambios, setCambios] = useState<CambioRect[]>(() =>
     crearCambios(resultado),
   );
+  const [sidePanel, setSidePanel] = useState<HTMLElement | null>(null);
+  const [esEscritorio, setEsEscritorio] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 1024px)').matches,
+  );
+
+  useEffect(() => {
+    setSidePanel(document.getElementById('modulo-side-panel'));
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const actualizar = () => setEsEscritorio(media.matches);
+    actualizar();
+    media.addEventListener('change', actualizar);
+    return () => media.removeEventListener('change', actualizar);
+  }, []);
 
   useEffect(() => {
     setCambios(crearCambios(resultado));
@@ -159,19 +187,96 @@ export const YoloResultado = ({
 
   const confirmados = cambios.filter((cambio) => cambio.confirmado).length;
 
-  return (
-    <section className="space-y-4 border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-400">
-            Resultado YOLOE
-          </p>
-          <p className="mt-1 text-sm font-black uppercase tracking-tight text-[#003B5C]">
-            {resultado.prompt}
-          </p>
+  const listaCambios = (
+    <aside className="comparador-lista-cambios flex h-full flex-col overflow-x-hidden border border-[#0F766E]/30 bg-[#002855] text-white shadow-2xl">
+      <ListaCambios
+        cambios={cambios}
+        onChange={setCambios}
+        confirmados={confirmados}
+        resaltadoId={cambioHover ?? cambioSeleccionado}
+        onHover={setCambioHover}
+        onSelect={(id) => {
+          setCambioSeleccionado(id);
+          setVistaImagen('B');
+        }}
+      />
+      <div className="mt-auto space-y-2 border-t border-white/10 bg-[#002855] p-3">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setVistaCambios(true);
+              setVistaImagen('B');
+              setMostrarRecuadros(true);
+              setModoAgregar((actual) => !actual);
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[8px] font-black uppercase tracking-wider transition-colors ${
+              modoAgregar
+                ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                : 'border-white bg-white text-[#002855] hover:bg-slate-100'
+            }`}
+          >
+            <MousePointer2 className="h-3.5 w-3.5" />
+            {modoAgregar ? 'Dibuja' : 'Agregar cambio'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMostrarRecuadros((actual) => !actual)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white bg-white px-2.5 py-2 text-[8px] font-black uppercase tracking-wider text-[#002855] transition-colors hover:bg-slate-100"
+          >
+            {mostrarRecuadros ? (
+              <EyeOff className="h-3.5 w-3.5" />
+            ) : (
+              <Eye className="h-3.5 w-3.5" />
+            )}
+            {mostrarRecuadros ? 'Ocultar' : 'Mostrar'}
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex border border-slate-200 bg-slate-50 p-0.5">
+        {onGenerarInforme && (
+          <button
+            type="button"
+            onClick={() => onGenerarInforme(cambios)}
+            disabled={generandoInforme}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white bg-white px-3 py-2.5 text-[9px] font-black uppercase tracking-wider text-[#002855] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileText className="h-4 w-4" />
+            {generandoInforme ? 'Generando...' : 'Crear informe'}
+          </button>
+        )}
+        <LeyendaCambios />
+      </div>
+    </aside>
+  );
+
+  return (
+    <section className="relative h-full">
+      <div className="relative h-full overflow-hidden border border-slate-900/10 bg-[#001a35] shadow-2xl">
+        <div className="relative h-full">
+          <VisorYolo
+            url={vistaImagen === 'A' ? urlA : urlB}
+            anchoOverlay={resultado.imagenB.ancho}
+            altoOverlay={resultado.imagenB.alto}
+            cambios={cambios}
+            mostrarCambios={mostrarRecuadros}
+            modoAgregar={modoAgregar}
+            resaltadoId={cambioHover ?? cambioSeleccionado}
+            onCambiosChange={setCambios}
+            detecciones={
+              !vistaCambios
+                ? vistaImagen === 'A'
+                  ? resultado.imagenA
+                  : resultado.imagenB
+                : null
+            }
+          />
+
+          <div className="pointer-events-none absolute left-3 top-3 z-20">
+            <span className="border border-white/15 bg-black/25 px-2 py-1.5 text-[8px] font-black uppercase tracking-[0.16em] text-white/75 backdrop-blur-sm">
+              Imagen {vistaImagen}
+            </span>
+          </div>
+
+          <div className="absolute right-3 top-3 z-20 flex border border-white/15 bg-white/95 p-0.5 shadow-xl backdrop-blur-sm">
             <button
               type="button"
               onClick={() => setVistaCambios(true)}
@@ -195,209 +300,55 @@ export const YoloResultado = ({
               Detección
             </button>
           </div>
-          {!vistaCambios && <Resumen resumen={resultado.resumen} />}
-          {onGenerarInforme && (
+
+          <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2">
             <button
               type="button"
-              onClick={onGenerarInforme}
-              disabled={generandoInforme}
-              className="inline-flex items-center gap-1.5 bg-[#003B5C] px-3 py-2 text-[8px] font-black uppercase tracking-wider text-white transition-colors hover:bg-[#002B45] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => setVistaImagen('A')}
+              aria-label="Ver imagen A"
+              className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
             >
-              <FileText className="h-3.5 w-3.5" />
-              {generandoInforme ? 'Generando...' : 'Crear informe'}
+              <ChevronLeft className="h-5 w-5" />
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setVistaImagen('B')}
+              aria-label="Ver imagen B"
+              className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {vistaCambios ? (
-        <>
-          <div className="border-l-2 border-red-500 bg-red-50 px-3 py-2.5">
-            <p className="text-[8px] font-black uppercase tracking-[0.16em] text-red-500">
-              Cambios en la imagen B
-            </p>
-            <p className="mt-1 text-xs font-bold text-slate-700">
-              {resultado.resumenCambios}
-            </p>
-          </div>
-
-          <div className="border border-slate-200 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setVistaImagen('A')}
-                aria-label="Ver imagen A"
-                className={`grid h-8 w-8 place-items-center border transition-colors ${
-                  vistaImagen === 'A'
-                    ? 'border-[#003B5C] bg-[#003B5C] text-white'
-                    : 'border-slate-200 bg-white text-slate-500 hover:text-[#003B5C]'
-                }`}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <div className="text-center">
-                <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
-                  Comparación visual
-                </p>
-                <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-[#003B5C]">
-                  Imagen {vistaImagen} de 2
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVistaImagen('B')}
-                aria-label="Ver imagen B"
-                className={`grid h-8 w-8 place-items-center border transition-colors ${
-                  vistaImagen === 'B'
-                    ? 'border-[#003B5C] bg-[#003B5C] text-white'
-                    : 'border-slate-200 bg-white text-slate-500 hover:text-[#003B5C]'
-                }`}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-            {vistaImagen === 'A' ? (
-              <ImagenSimple titulo="Imagen A" url={urlA} />
-            ) : (
-              <EditorCambios
-                url={urlB}
-                ancho={resultado.imagenB.ancho}
-                alto={resultado.imagenB.alto}
-                cambios={cambios}
-                modoAgregar={modoAgregar}
-                resaltadoId={cambioHover ?? cambioSeleccionado}
-                onCambiosChange={setCambios}
-              />
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-            <LeyendaCambios />
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setModoAgregar((actual) => !actual)}
-                className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
-                  modoAgregar
-                    ? 'border-[#0F766E] bg-[#0F766E] text-white'
-                    : 'border-slate-200 bg-white text-[#0F766E] hover:bg-[#0F766E]/5'
-                }`}
-              >
-                <MousePointer2 className="h-3.5 w-3.5" />
-                {modoAgregar ? 'Dibuja en la imagen B' : 'Agregar cambio'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCambios(crearCambios(resultado));
-                  setModoAgregar(false);
-                }}
-                className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider text-slate-500 transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Restablecer
-              </button>
-            </div>
-          </div>
-
-          <ListaCambios
-            cambios={cambios}
-            onChange={setCambios}
-            confirmados={confirmados}
-            resaltadoId={cambioHover ?? cambioSeleccionado}
-            onHover={setCambioHover}
-            onSelect={(id) => {
-              setCambioSeleccionado(id);
-              setVistaImagen('B');
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <div className="border border-slate-200 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setVistaImagen('A')}
-                aria-label="Ver detección de imagen A"
-                className={`grid h-8 w-8 place-items-center border transition-colors ${
-                  vistaImagen === 'A'
-                    ? 'border-[#003B5C] bg-[#003B5C] text-white'
-                    : 'border-slate-200 bg-white text-slate-500 hover:text-[#003B5C]'
-                }`}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <div className="text-center">
-                <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
-                  Detección semántica
-                </p>
-                <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-[#003B5C]">
-                  Imagen {vistaImagen} de 2
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVistaImagen('B')}
-                aria-label="Ver detección de imagen B"
-                className={`grid h-8 w-8 place-items-center border transition-colors ${
-                  vistaImagen === 'B'
-                    ? 'border-[#003B5C] bg-[#003B5C] text-white'
-                    : 'border-slate-200 bg-white text-slate-500 hover:text-[#003B5C]'
-                }`}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-            {vistaImagen === 'A' ? (
-              <ImagenDetectada
-                titulo="Imagen A"
-                url={urlA}
-                resultado={resultado.imagenA}
-              />
-            ) : (
-              <ImagenDetectada
-                titulo="Imagen B"
-                url={urlB}
-                resultado={resultado.imagenB}
-              />
-            )}
-          </div>
-          <Leyenda />
-        </>
-      )}
+      {esEscritorio && sidePanel
+        ? createPortal(listaCambios, sidePanel)
+        : <div className="mt-4">{listaCambios}</div>}
     </section>
   );
 };
 
-const ImagenSimple = ({ titulo, url }: { titulo: string; url: string }) => (
-  <article className="overflow-hidden border border-slate-200 bg-slate-50">
-    <header className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2">
-      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
-        {titulo}
-      </p>
-      <p className="text-[9px] font-bold text-slate-400">Referencia</p>
-    </header>
-    <img src={url} alt={titulo} className="block w-full" />
-  </article>
-);
-
-const EditorCambios = ({
+const VisorYolo = ({
   url,
-  ancho,
-  alto,
+  anchoOverlay,
+  altoOverlay,
   cambios,
+  mostrarCambios,
   modoAgregar,
   resaltadoId,
   onCambiosChange,
+  detecciones,
 }: {
   url: string;
-  ancho: number;
-  alto: number;
+  anchoOverlay: number;
+  altoOverlay: number;
   cambios: CambioRect[];
+  mostrarCambios: boolean;
   modoAgregar: boolean;
   resaltadoId: string | null;
   onCambiosChange: (cambios: CambioRect[]) => void;
+  detecciones: DeteccionImagenYolo | null;
 }) => {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const [inicio, setInicio] = useState<{ x: number; y: number } | null>(null);
@@ -408,8 +359,16 @@ const EditorCambios = ({
     if (!rect) return { x: 0, y: 0 };
 
     return {
-      x: limitar(((event.clientX - rect.left) / rect.width) * ancho, 0, ancho),
-      y: limitar(((event.clientY - rect.top) / rect.height) * alto, 0, alto),
+      x: limitar(
+        ((event.clientX - rect.left) / rect.width) * anchoOverlay,
+        0,
+        anchoOverlay,
+      ),
+      y: limitar(
+        ((event.clientY - rect.top) / rect.height) * altoOverlay,
+        0,
+        altoOverlay,
+      ),
     };
   };
 
@@ -470,30 +429,38 @@ const EditorCambios = ({
   const visibles = dibujo ? [...cambios, dibujo] : cambios;
 
   return (
-    <article className="overflow-hidden border border-slate-200 bg-slate-50">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2">
-        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
-          Imagen B · editor
-        </p>
-        <p className="text-[9px] font-bold text-slate-400">
-          {cambios.length} cambios
-        </p>
-      </header>
-      <div
-        ref={contenedorRef}
-        className={`relative select-none ${modoAgregar ? 'cursor-crosshair' : ''}`}
-        onPointerDown={iniciar}
-        onPointerMove={mover}
-        onPointerUp={terminar}
-        onPointerCancel={() => {
-          setInicio(null);
-          setDibujo(null);
-        }}
-      >
-        <img src={url} alt="Imagen B" className="block w-full" />
+    <div
+      ref={contenedorRef}
+      className={`relative h-full w-full select-none overflow-hidden bg-black ${
+        modoAgregar ? 'cursor-crosshair' : ''
+      }`}
+      onPointerDown={iniciar}
+      onPointerMove={mover}
+      onPointerUp={terminar}
+      onPointerCancel={() => {
+        setInicio(null);
+        setDibujo(null);
+      }}
+    >
+      <img
+        src={url}
+        alt="Imagen de comparación"
+        className="absolute inset-0 h-full w-full object-fill"
+      />
+
+      {detecciones?.detecciones.map((deteccion, indice) => (
+        <CajaDeteccion
+          key={`${deteccion.clase}-${indice}`}
+          deteccion={deteccion}
+          ancho={detecciones.ancho}
+          alto={detecciones.alto}
+        />
+      ))}
+
+      {mostrarCambios && (
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full"
-          viewBox={`0 0 ${ancho} ${alto}`}
+          viewBox={`0 0 ${anchoOverlay} ${altoOverlay}`}
           preserveAspectRatio="none"
         >
           {visibles.map((cambio) => {
@@ -522,7 +489,7 @@ const EditorCambios = ({
                   x={cambio.x1 + 3}
                   y={Math.max(14, cambio.y1 - 6)}
                   fill="#111827"
-                  fontSize={Math.max(14, ancho * 0.014)}
+                  fontSize={Math.max(14, anchoOverlay * 0.014)}
                   fontWeight="700"
                   style={{ paintOrder: 'stroke', stroke: 'white', strokeWidth: 4 }}
                 >
@@ -532,8 +499,8 @@ const EditorCambios = ({
             );
           })}
         </svg>
-      </div>
-    </article>
+      )}
+    </div>
   );
 };
 
@@ -556,42 +523,50 @@ const ListaCambios = ({
     onChange(
       cambios.map((item) => (item.id === id ? { ...item, ...cambio } : item)),
     );
+  const todosConfirmados =
+    cambios.length > 0 && cambios.every((cambio) => cambio.confirmado);
 
   return (
-    <div className="border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
-        <p className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-500">
+    <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden bg-[#002855]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#001a35] px-3 py-2.5">
+        <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/65">
           Cambios propuestos · {confirmados}/{cambios.length} confirmados
         </p>
         {cambios.length > 0 && (
           <button
             type="button"
             onClick={() =>
-              onChange(cambios.map((cambio) => ({ ...cambio, confirmado: true })))
+              onChange(
+                cambios.map((cambio) => ({
+                  ...cambio,
+                  confirmado: !todosConfirmados,
+                })),
+              )
             }
-            className="text-[8px] font-black uppercase tracking-wider text-[#0F766E] hover:text-[#003B5C]"
+            className="rounded-full border border-[#7DD3FC]/40 bg-[#7DD3FC]/10 px-2.5 py-1 text-[8px] font-black uppercase tracking-wider text-[#7DD3FC] transition-colors hover:bg-[#7DD3FC]/20 hover:text-white"
           >
-            Confirmar todos
+            {todosConfirmados ? 'Desconfirmar todos' : 'Confirmar todos'}
           </button>
         )}
       </div>
 
       {cambios.length === 0 ? (
-        <p className="px-3 py-4 text-[10px] font-medium text-slate-400">
-          No hay cambios marcados. Usa “Agregar cambio” y dibuja un rectángulo sobre la imagen B.
+        <p className="px-3 py-4 text-[10px] font-medium text-white/55">
+          No hay cambios marcados. Usa «Agregar cambio» y dibuja un rectángulo
+          sobre la imagen.
         </p>
       ) : (
-        <div className="max-h-48 divide-y divide-slate-100 overflow-y-auto">
+        <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overflow-x-hidden">
           {cambios.map((cambio) => (
             <div
               key={cambio.id}
               onMouseEnter={() => onHover(cambio.id)}
               onMouseLeave={() => onHover(null)}
               onClick={() => onSelect(cambio.id)}
-              className={`flex cursor-pointer items-center gap-2 px-3 py-2 transition-all duration-150 hover:translate-x-1 ${
+              className={`flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 transition-all duration-150 ${
                 resaltadoId === cambio.id
-                  ? 'bg-sky-50 shadow-[inset_3px_0_0_#0F766E]'
-                  : 'bg-white hover:bg-sky-50/60'
+                  ? 'bg-sky-100 shadow-[inset_3px_0_0_#0F766E]'
+                  : 'bg-white hover:bg-sky-50'
               }`}
             >
               <input
@@ -600,7 +575,7 @@ const ListaCambios = ({
                   actualizar(cambio.id, { etiqueta: event.target.value })
                 }
                 onClick={(event) => event.stopPropagation()}
-                className="min-w-0 flex-1 border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-semibold text-slate-700 outline-none focus:border-[#0F766E] focus:bg-white"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-700 outline-none focus:border-[#0F766E]"
                 aria-label="Nombre del cambio"
               />
               <label
@@ -624,7 +599,7 @@ const ListaCambios = ({
                   onChange(cambios.filter((item) => item.id !== cambio.id));
                 }}
                 aria-label="Quitar cambio"
-                className="grid h-7 w-7 shrink-0 place-items-center border border-slate-200 text-slate-400 hover:border-red-200 hover:text-red-600"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-400 hover:border-red-200 hover:text-red-600"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -635,38 +610,6 @@ const ListaCambios = ({
     </div>
   );
 };
-
-const ImagenDetectada = ({
-  titulo,
-  url,
-  resultado,
-}: {
-  titulo: string;
-  url: string;
-  resultado: DeteccionImagenYolo;
-}) => (
-  <article className="overflow-hidden border border-slate-200 bg-slate-50">
-    <header className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2">
-      <p className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-500">
-        {titulo}
-      </p>
-      <p className="text-[9px] font-bold text-slate-400">
-        {resultado.detecciones.length} detecciones
-      </p>
-    </header>
-    <div className="relative">
-      <img src={url} alt={titulo} className="block w-full" />
-      {resultado.detecciones.map((deteccion, indice) => (
-        <CajaDeteccion
-          key={`${deteccion.clase}-${indice}`}
-          deteccion={deteccion}
-          ancho={resultado.ancho}
-          alto={resultado.alto}
-        />
-      ))}
-    </div>
-  </article>
-);
 
 const CajaDeteccion = ({
   deteccion,
@@ -696,56 +639,18 @@ const CajaDeteccion = ({
   );
 };
 
-const Resumen = ({ resumen }: { resumen: ComparacionYolo['resumen'] }) => (
-  <div className="flex flex-wrap gap-1.5">
-    <Contador valor={resumen.agregados} etiqueta="Agregados" color="text-sky-600" />
-    <Contador valor={resumen.eliminados} etiqueta="Eliminados" color="text-rose-600" />
-    <Contador valor={resumen.movidos} etiqueta="Movidos" color="text-amber-600" />
-    <Contador valor={resumen.sinCambios} etiqueta="Sin cambios" color="text-emerald-600" />
-  </div>
-);
-
-const Contador = ({
-  valor,
-  etiqueta,
-  color,
-}: {
-  valor: number;
-  etiqueta: string;
-  color: string;
-}) => (
-  <span className="border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider">
-    <strong className={`text-sm ${color}`}>{valor}</strong>{' '}
-    <span className="text-slate-400">{etiqueta}</span>
-  </span>
-);
-
 const LeyendaCambios = () => (
   <div className="flex flex-wrap items-center gap-2">
-    <span className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-amber-600">
+    <span className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-amber-300">
       <span className="h-3 w-3 border-2 border-dashed border-amber-500 bg-amber-500/10" />
       Propuesto
     </span>
-    <span className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-red-600">
+    <span className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-red-300">
       <span className="h-3 w-3 border-2 border-dashed border-red-500 bg-red-500/10" />
       Confirmado
     </span>
-    <span className="text-[8px] font-medium text-slate-400">
-      Los rectángulos se marcan sobre la imagen B.
+    <span className="text-[8px] font-medium text-white/55">
+      La capa se ve sobre A y B.
     </span>
-  </div>
-);
-
-const Leyenda = () => (
-  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-    {(Object.keys(ETIQUETAS) as EstadoDeteccion[]).map((estado) => (
-      <span
-        key={estado}
-        className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-slate-400"
-      >
-        <span className={`h-2.5 w-2.5 border ${COLORES[estado]}`} />
-        {ETIQUETAS[estado]}
-      </span>
-    ))}
   </div>
 );

@@ -37,6 +37,14 @@ TRADUCCIONES = {
     "grúas": "crane",
     "maquinaria": "heavy equipment",
     "maquinaria pesada": "heavy equipment",
+    "bache": "pothole",
+    "baches": "pothole",
+    "hoyo": "pothole",
+    "hoyos": "pothole",
+    "pavimento danado": "pothole",
+    "dano de pavimento": "pothole",
+    "grieta": "crack",
+    "grietas": "crack",
 }
 
 TRADUCCION_INVERSA = {
@@ -53,6 +61,8 @@ TRADUCCION_INVERSA = {
     "ship": "barco",
     "crane": "grúa",
     "heavy equipment": "maquinaria pesada",
+    "pothole": "bache",
+    "crack": "grieta",
 }
 
 
@@ -125,7 +135,31 @@ def _detectar_en_arreglo(modelo, arreglo, confianza, tamano, offset_x, offset_y)
     return detecciones
 
 
-def _detectar_imagen(modelo, foto, confianza, tamano, tiles):
+def _posiciones_tiles(largo, tile, grid):
+    if grid <= 1 or tile >= largo:
+        return [0]
+
+    paso = (largo - tile) / (grid - 1)
+    return [int(round(indice * paso)) for indice in range(grid)]
+
+
+def _detectar_imagen(modelo, foto, confianza, tamano, tiles, max_side=0, solape=0.12):
+    ancho_original, alto_original = foto.size
+
+    # El límite de lado controla el uso de memoria en fotos gigantes.
+    # No se usa para reducir la calidad: las coordenadas se devuelven a la
+    # resolución original después de detectar.
+    escala = 1.0
+    if max_side > 0 and max(ancho_original, alto_original) > max_side:
+        escala = max_side / max(ancho_original, alto_original)
+        foto = foto.resize(
+            (
+                max(1, int(round(ancho_original * escala))),
+                max(1, int(round(alto_original * escala))),
+            ),
+            Image.Resampling.LANCZOS,
+        )
+
     ancho, alto = foto.size
     detecciones = []
 
@@ -141,16 +175,20 @@ def _detectar_imagen(modelo, foto, confianza, tamano, tiles):
         )
     )
 
+    # Cada tile se procesa a resolución de entrada del modelo. Para fotos
+    # grandes esto equivale a hacer zoom y evita perder objetos pequeños.
     if tiles > 1 and max(ancho, alto) >= 1800:
-        solape = 0.10
-        tile_w = int(ancho * (0.5 + solape))
-        tile_h = int(alto * (0.5 + solape))
-        xs = sorted({0, max(0, ancho - tile_w)})
-        ys = sorted({0, max(0, alto - tile_h)})
+        solape = max(0.0, min(0.45, solape))
+        tile_w = min(ancho, max(1, int((ancho / tiles) * (1 + solape))))
+        tile_h = min(alto, max(1, int((alto / tiles) * (1 + solape))))
+        xs = _posiciones_tiles(ancho, tile_w, tiles)
+        ys = _posiciones_tiles(alto, tile_h, tiles)
 
         for y0 in ys:
             for x0 in xs:
-                recorte = foto.crop((x0, y0, min(ancho, x0 + tile_w), min(alto, y0 + tile_h)))
+                recorte = foto.crop(
+                    (x0, y0, min(ancho, x0 + tile_w), min(alto, y0 + tile_h))
+                )
                 detecciones.extend(
                     _detectar_en_arreglo(
                         modelo,
@@ -162,7 +200,16 @@ def _detectar_imagen(modelo, foto, confianza, tamano, tiles):
                     )
                 )
 
-    return _nms(detecciones)
+    detecciones = _nms(detecciones)
+
+    if escala != 1.0:
+        for deteccion in detecciones:
+            deteccion["x1"] = round(deteccion["x1"] / escala, 2)
+            deteccion["y1"] = round(deteccion["y1"] / escala, 2)
+            deteccion["x2"] = round(deteccion["x2"] / escala, 2)
+            deteccion["y2"] = round(deteccion["y2"] / escala, 2)
+
+    return detecciones
 
 
 @app.get("/salud")
@@ -171,8 +218,10 @@ def salud():
         "estado": "ok",
         "modelo": os.getenv("YOLO_MODELO", "yoloe-26s-seg.pt"),
         "confianza": float(os.getenv("YOLO_CONF", "0.12")),
-        "tamano": int(os.getenv("YOLO_IMGSZ", "1280")),
+        "tamano": int(os.getenv("YOLO_IMGSZ", "1536")),
         "tiles": int(os.getenv("YOLO_TILE", "2")),
+        "tamano_maximo": int(os.getenv("YOLO_MAX_SIDE", "6000")),
+        "solape": float(os.getenv("YOLO_TILE_OVERLAP", "0.12")),
     }
 
 
@@ -197,17 +246,29 @@ async def detectar(
         raise HTTPException(status_code=400, detail="No fue posible leer la imagen.") from error
 
     confianza = float(os.getenv("YOLO_CONF", "0.12"))
-    tamano = int(os.getenv("YOLO_IMGSZ", "1280"))
-    tiles = max(1, min(3, int(os.getenv("YOLO_TILE", "2"))))
+    tamano = int(os.getenv("YOLO_IMGSZ", "1536"))
+    tiles = max(1, min(4, int(os.getenv("YOLO_TILE", "2"))))
+    tamano_maximo = max(0, int(os.getenv("YOLO_MAX_SIDE", "6000")))
+    solape = max(0.0, min(0.45, float(os.getenv("YOLO_TILE_OVERLAP", "0.12"))))
 
     with _bloqueo:
         modelo = obtener_modelo()
         modelo.set_classes(clases)
-        detecciones = _detectar_imagen(modelo, foto, confianza, tamano, tiles)
+        detecciones = _detectar_imagen(
+            modelo,
+            foto,
+            confianza,
+            tamano,
+            tiles,
+            tamano_maximo,
+            solape,
+        )
 
     return {
         "ancho": foto.width,
         "alto": foto.height,
         "tiles": tiles,
+        "tamano_maximo": tamano_maximo,
+        "solape": solape,
         "detecciones": detecciones,
     }
