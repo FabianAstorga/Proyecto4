@@ -39,6 +39,12 @@ async function request<T>(path: string, options: HttpOptions = {}): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      window.dispatchEvent(new Event('epa:unauthorized'));
+    }
+
     let message = `Error ${response.status}`;
     try {
       const problem = (await response.json()) as { detail?: string; title?: string };

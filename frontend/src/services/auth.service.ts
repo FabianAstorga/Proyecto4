@@ -4,18 +4,13 @@ import { http, sleep, TOKEN_KEY, USER_KEY, USE_MOCK } from './http';
 
 const DEMO_CODE = '482913';
 
-const buildDemoUser = (email: string, rol: Role): SessionUser => {
-  const isDirectivo = rol === 'Directivo';
-  return {
-    id: isDirectivo ? 2 : 1,
-    nombre: isDirectivo ? 'Jorge Bernal Navarrete' : 'Fabián Astorga Castillo',
-    email: email || (isDirectivo ? 'j.bernal@puertoarica.cl' : 'operador@puertoarica.cl'),
-    rol,
-    unidad: isDirectivo
-      ? 'Gerencia de TI y Ciberseguridad'
-      : 'Operaciones de Terreno',
-  };
-};
+const buildDemoUser = (email: string, rol: Role): SessionUser => ({
+  id: rol === 'Admin' ? 2 : 1,
+  nombre: 'Fabián Astorga Castillo',
+  email: email || 'operador@puertoarica.cl',
+  rol,
+  unidad: rol === 'Admin' ? 'Administración del sistema' : 'Operaciones de Terreno',
+});
 
 const buildDemoToken = (user: SessionUser) => {
   const payload = {

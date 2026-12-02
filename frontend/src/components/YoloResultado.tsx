@@ -50,6 +50,7 @@ interface Props {
   resultado: ComparacionYolo;
   urlA: string;
   urlB: string;
+  cambiosIniciales?: CambioRect[];
   onGenerarInforme?: (cambios: CambioRect[]) => void;
   generandoInforme?: boolean;
   onCambiosChange?: (cambios: CambioRect[]) => void;
@@ -138,6 +139,7 @@ export const YoloResultado = ({
   resultado,
   urlA,
   urlB,
+  cambiosIniciales,
   onGenerarInforme,
   generandoInforme = false,
   onCambiosChange,
@@ -151,7 +153,7 @@ export const YoloResultado = ({
     null,
   );
   const [cambios, setCambios] = useState<CambioRect[]>(() =>
-    crearCambios(resultado),
+    cambiosIniciales?.length ? cambiosIniciales : crearCambios(resultado),
   );
   const [sidePanel, setSidePanel] = useState<HTMLElement | null>(null);
   const [esEscritorio, setEsEscritorio] = useState(
@@ -173,11 +175,16 @@ export const YoloResultado = ({
   }, []);
 
   useEffect(() => {
-    setCambios(crearCambios(resultado));
+    setCambios(
+      cambiosIniciales?.length ? cambiosIniciales : crearCambios(resultado),
+    );
+    setVistaCambios(true);
+    setMostrarRecuadros(true);
     setModoAgregar(false);
     setVistaImagen('B');
     setCambioHover(null);
     setCambioSeleccionado(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultado]);
 
   useEffect(() => {
@@ -188,7 +195,7 @@ export const YoloResultado = ({
   const confirmados = cambios.filter((cambio) => cambio.confirmado).length;
 
   const listaCambios = (
-    <aside className="comparador-lista-cambios flex h-full flex-col overflow-x-hidden border border-[#0F766E]/30 bg-[#002855] text-white shadow-2xl">
+    <aside className="comparador-lista-cambios flex h-full flex-col overflow-hidden rounded-2xl border border-[#0F766E]/30 bg-[#002855] text-white shadow-2xl">
       <ListaCambios
         cambios={cambios}
         onChange={setCambios}
@@ -198,6 +205,11 @@ export const YoloResultado = ({
         onSelect={(id) => {
           setCambioSeleccionado(id);
           setVistaImagen('B');
+        }}
+        vistaCambios={vistaCambios}
+        onVistaCambios={(vista) => {
+          setVistaCambios(vista);
+          if (!vista) setModoAgregar(false);
         }}
       />
       <div className="mt-auto space-y-2 border-t border-white/10 bg-[#002855] p-3">
@@ -250,14 +262,14 @@ export const YoloResultado = ({
 
   return (
     <section className="relative h-full">
-      <div className="relative h-full overflow-hidden border border-slate-900/10 bg-[#001a35] shadow-2xl">
-        <div className="relative h-full">
+      <div className="relative h-full min-h-[520px] overflow-hidden border border-slate-900/10 bg-[#001a35] shadow-2xl">
+        <div className="absolute inset-0">
           <VisorYolo
             url={vistaImagen === 'A' ? urlA : urlB}
             anchoOverlay={resultado.imagenB.ancho}
             altoOverlay={resultado.imagenB.alto}
             cambios={cambios}
-            mostrarCambios={mostrarRecuadros}
+            mostrarCambios={mostrarRecuadros && vistaCambios}
             modoAgregar={modoAgregar}
             resaltadoId={cambioHover ?? cambioSeleccionado}
             onCambiosChange={setCambios}
@@ -276,47 +288,24 @@ export const YoloResultado = ({
             </span>
           </div>
 
-          <div className="absolute right-3 top-3 z-20 flex border border-white/15 bg-white/95 p-0.5 shadow-xl backdrop-blur-sm">
-            <button
-              type="button"
-              onClick={() => setVistaCambios(true)}
-              className={`px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
-                vistaCambios
-                  ? 'bg-[#003B5C] text-white'
-                  : 'text-slate-500 hover:text-[#003B5C]'
-              }`}
-            >
-              Cambios
-            </button>
-            <button
-              type="button"
-              onClick={() => setVistaCambios(false)}
-              className={`px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider transition-colors ${
-                !vistaCambios
-                  ? 'bg-[#003B5C] text-white'
-                  : 'text-slate-500 hover:text-[#003B5C]'
-              }`}
-            >
-              Detección
-            </button>
-          </div>
-
           <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2">
             <button
               type="button"
               onClick={() => setVistaImagen('A')}
               aria-label="Ver imagen A"
-              className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+              className="inline-flex h-10 items-center gap-1 rounded-full border border-sky-300 bg-sky-600 px-4 text-[9px] font-black uppercase tracking-wider text-white shadow-lg transition-colors hover:bg-sky-500"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4" />
+              A
             </button>
             <button
               type="button"
               onClick={() => setVistaImagen('B')}
               aria-label="Ver imagen B"
-              className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+              className="inline-flex h-10 items-center gap-1 rounded-full border border-sky-300 bg-sky-600 px-4 text-[9px] font-black uppercase tracking-wider text-white shadow-lg transition-colors hover:bg-sky-500"
             >
-              <ChevronRight className="h-5 w-5" />
+              B
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -511,6 +500,8 @@ const ListaCambios = ({
   resaltadoId,
   onHover,
   onSelect,
+  vistaCambios,
+  onVistaCambios,
 }: {
   cambios: CambioRect[];
   onChange: (cambios: CambioRect[]) => void;
@@ -518,6 +509,8 @@ const ListaCambios = ({
   resaltadoId: string | null;
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
+  vistaCambios: boolean;
+  onVistaCambios: (vista: boolean) => void;
 }) => {
   const actualizar = (id: string, cambio: Partial<CambioRect>) =>
     onChange(
@@ -528,25 +521,53 @@ const ListaCambios = ({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden bg-[#002855]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#001a35] px-3 py-2.5">
-        <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/65">
-          Cambios propuestos · {confirmados}/{cambios.length} confirmados
-        </p>
+      <div className="rounded-t-2xl border-b border-white/10 bg-[#001a35] px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/65">
+            Cambios propuestos · {confirmados}/{cambios.length} confirmados
+          </p>
+          <div className="inline-flex rounded-full border border-white/10 bg-white/10 p-0.5">
+            <button
+              type="button"
+              onClick={() => onVistaCambios(true)}
+              className={`rounded-full px-2.5 py-1 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                vistaCambios
+                  ? 'bg-white text-[#002855] shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Cambios
+            </button>
+            <button
+              type="button"
+              onClick={() => onVistaCambios(false)}
+              className={`rounded-full px-2.5 py-1 text-[8px] font-black uppercase tracking-wider transition-colors ${
+                !vistaCambios
+                  ? 'bg-white text-[#002855] shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Detección
+            </button>
+          </div>
+        </div>
         {cambios.length > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              onChange(
-                cambios.map((cambio) => ({
-                  ...cambio,
-                  confirmado: !todosConfirmados,
-                })),
-              )
-            }
-            className="rounded-full border border-[#7DD3FC]/40 bg-[#7DD3FC]/10 px-2.5 py-1 text-[8px] font-black uppercase tracking-wider text-[#7DD3FC] transition-colors hover:bg-[#7DD3FC]/20 hover:text-white"
-          >
-            {todosConfirmados ? 'Desconfirmar todos' : 'Confirmar todos'}
-          </button>
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                onChange(
+                  cambios.map((cambio) => ({
+                    ...cambio,
+                    confirmado: !todosConfirmados,
+                  })),
+                )
+              }
+              className="rounded-full border border-[#7DD3FC]/40 bg-[#7DD3FC]/10 px-2.5 py-1 text-[8px] font-black uppercase tracking-wider text-[#7DD3FC] transition-colors hover:bg-[#7DD3FC]/20 hover:text-white"
+            >
+              {todosConfirmados ? 'Desconfirmar todos' : 'Confirmar todos'}
+            </button>
+          </div>
         )}
       </div>
 

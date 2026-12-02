@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace WebGIS.Server.Dtos;
 
 public sealed record DeteccionYoloDto(
@@ -35,6 +37,13 @@ public sealed record ZonaMacroDto(
     double Y1,
     double X2,
     double Y2);
+
+public sealed class YoloDetectarRequest
+{
+    public string Prompt { get; set; } = string.Empty;
+    public IFormFile ImagenA { get; set; } = default!;
+    public IFormFile ImagenB { get; set; } = default!;
+}
 
 public sealed record ComparacionYoloDto(
     string Prompt,

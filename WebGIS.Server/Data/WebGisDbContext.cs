@@ -10,6 +10,7 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
     public DbSet<Sector> Sectores => Set<Sector>();
     public DbSet<Vuelo> Vuelos => Set<Vuelo>();
     public DbSet<Fotografia> Fotografias => Set<Fotografia>();
+    public DbSet<ArchivoRechazado> ArchivosRechazados => Set<ArchivoRechazado>();
     public DbSet<Informe> Informes => Set<Informe>();
     public DbSet<Incidencia> Incidencias => Set<Incidencia>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
@@ -88,6 +89,34 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ArchivoRechazado>(entity =>
+        {
+            entity.ToTable("archivo_rechazado");
+            entity.HasKey(x => x.IdRechazo);
+            entity.Property(x => x.IdRechazo)
+                .HasColumnName("id_rechazo")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdVuelo).HasColumnName("id_vuelo");
+            entity.Property(x => x.NombreArchivo)
+                .HasColumnName("nombre_archivo")
+                .HasMaxLength(255)
+                .IsRequired();
+            entity.Property(x => x.Motivo)
+                .HasColumnName("motivo")
+                .HasMaxLength(40)
+                .IsRequired();
+            entity.Property(x => x.Detalle)
+                .HasColumnName("detalle")
+                .IsRequired();
+            entity.Property(x => x.FechaDeteccion)
+                .HasColumnName("fecha_deteccion");
+
+            entity.HasOne(x => x.Vuelo)
+                .WithMany(x => x.ArchivosRechazados)
+                .HasForeignKey(x => x.IdVuelo)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Fotografia>(entity =>
         {
             entity.ToTable("fotografia");
@@ -103,6 +132,12 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
             entity.Property(x => x.IdVuelo).HasColumnName("id_vuelo");
             entity.Property(x => x.RutaRelativa)
                 .HasColumnName("ruta_relativa")
+                .HasMaxLength(500);
+            entity.Property(x => x.RutaPreview)
+                .HasColumnName("ruta_preview")
+                .HasMaxLength(500);
+            entity.Property(x => x.RutaMiniatura)
+                .HasColumnName("ruta_miniatura")
                 .HasMaxLength(500);
             entity.Property(x => x.MimeType)
                 .HasColumnName("mime_type")

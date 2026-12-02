@@ -1,5 +1,10 @@
 import { API_BASE_URL, http, TOKEN_KEY } from './http';
 
+export interface HallazgoInforme {
+  etiqueta: string;
+  confirmado: boolean;
+}
+
 export interface ReporteDatos {
   titulo: string;
   tipo: string;
@@ -11,7 +16,10 @@ export interface ReporteDatos {
   elaboradoPor: string;
   observaciones: string;
   incluirComparacion: boolean;
+  fotoAId?: number | null;
+  fotoBId?: number | null;
   incidentIds: number[];
+  hallazgos: HallazgoInforme[];
   comparacion?: unknown;
 }
 
@@ -53,7 +61,10 @@ export interface CrearInformeInput {
   destinatario: string;
   observaciones: string;
   incluirComparacion: boolean;
+  fotoAId?: number | null;
+  fotoBId?: number | null;
   incidentIds: number[];
+  hallazgos: HallazgoInforme[];
   comparacion?: unknown;
 }
 

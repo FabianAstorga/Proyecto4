@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +23,7 @@ builder.Services.AddScoped<AdministracionService>();
 builder.Services.AddScoped<IncidenciaService>();
 builder.Services.AddScoped<InformePdfService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<MapaService>();
 builder.Services.AddScoped<UsuarioAdminService>();
 builder.Services.AddScoped<ComparacionHistorialService>();
 builder.Services.AddHttpClient("yolo", cliente =>
@@ -50,7 +51,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "EPA WebGIS API",
         Version = "v1",
-        Description = "API del sistema de monitoreo e inspecciÃ³n EPA/ZEAP.",
+        Description = "API del sistema de monitoreo e inspeccion EPA/ZEAP.",
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -81,7 +82,7 @@ builder.Services.AddDbContext<WebGisDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
-    ?? throw new InvalidOperationException("Falta la configuraciÃ³n Jwt.");
+    ?? throw new InvalidOperationException("Falta la configuración Jwt.");
 
 if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
 {
@@ -163,12 +164,23 @@ if (app.Environment.IsDevelopment())
     {
         logger.LogWarning(
             exception,
-            "No se pudieron sembrar los usuarios demo. Revisa la conexiÃ³n y el schema epa.");
+            "No se pudieron sembrar los usuarios demo. Revisa la conexión y el schema epa.");
     }
 }
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        var contentType = context.Context.Response.ContentType;
+        if (!string.IsNullOrWhiteSpace(contentType) &&
+            !contentType.Contains("charset", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Context.Response.ContentType = $"{contentType}; charset=utf-8";
+        }
+    },
+});
 
 var mediaRoot = app.Configuration["Storage:RootPath"] ?? "media";
 if (!Path.IsPathRooted(mediaRoot))
@@ -180,8 +192,28 @@ app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(mediaRoot),
     RequestPath = "/media",
+    OnPrepareResponse = context =>
+    {
+        var contentType = context.Context.Response.ContentType;
+        if (!string.IsNullOrWhiteSpace(contentType) &&
+            !contentType.Contains("charset", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Context.Response.ContentType = $"{contentType}; charset=utf-8";
+        }
+    },
 });
 
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        var contentType = context.Context.Response.ContentType;
+        if (!string.IsNullOrWhiteSpace(contentType) &&
+            !contentType.Contains("charset", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Context.Response.ContentType = $"{contentType}; charset=utf-8";
+        }
+    },
+});
 
 app.Run();

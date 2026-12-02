@@ -22,16 +22,20 @@ public static class AuthSeeder
                 Rol: "Operador"
             ),
             (
-                Email: "jefatura@epa.cl",
-                Nombre: "Jorge Bernal Navarrete",
-                Rol: "Directivo"
-            ),
-            (
                 Email: "admin@epa.cl",
                 Nombre: "Administrador del sistema",
                 Rol: "Admin"
             ),
         };
+
+        // El sistema mantiene solo dos roles reales: Admin y Operador.
+        var directivos = await context.Usuarios
+            .Where(x => x.Rol == "Directivo" || x.Rol == "DIRECTIVO")
+            .ToListAsync(cancellationToken);
+        foreach (var directivo in directivos)
+        {
+            directivo.Rol = "Operador";
+        }
 
         foreach (var seed in seeds)
         {

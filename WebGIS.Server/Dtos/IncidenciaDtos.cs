@@ -4,6 +4,8 @@ public sealed record EvidenciaAdminDto(
     long IdFoto,
     string NombreArchivo,
     string Url,
+    string? UrlPreview,
+    string? UrlMiniatura,
     string Tipo,
     short Orden);
 
@@ -11,6 +13,12 @@ public sealed record HistorialAdminDto(
     DateTimeOffset FechaCambio,
     string? EstadoAnterior,
     string EstadoNuevo);
+
+public sealed record InformeAsociadoDto(
+    long IdInforme,
+    string Numero,
+    string Estado,
+    DateTimeOffset CreadoEn);
 
 public sealed record IncidenciaAdminDto(
     long IdIncidencia,
@@ -26,7 +34,8 @@ public sealed record IncidenciaAdminDto(
     double? Latitud,
     double? Longitud,
     IReadOnlyList<EvidenciaAdminDto> Evidencias,
-    IReadOnlyList<HistorialAdminDto> Historial);
+    IReadOnlyList<HistorialAdminDto> Historial,
+    IReadOnlyList<InformeAsociadoDto> Informes);
 
 public sealed class GuardarIncidenciaRequest
 {

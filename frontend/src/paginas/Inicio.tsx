@@ -1,74 +1,140 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import NumberFlow from '@number-flow/react';
-import {
-  ArrowRight,
-  Camera,
-  ClipboardList,
-  Columns2,
-  FileText,
-  Images,
-  LayoutDashboard,
-  MapPin,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import * as L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { MapPin, Plane, RefreshCw } from 'lucide-react';
 import { ModuloHeader } from '@/components/ModuloHeader';
+import { ModuloButton } from '@/components/ModuloButton';
 import {
-  dashboardService,
-  type DashboardResumen,
-} from '@/services/dashboard.service';
-import { cn } from '@/utils/format';
+  mapaService,
+  type PuntoRuta,
+  type UltimoVueloMapa,
+} from '@/services/mapa.service';
 
-const RESUMEN_INICIAL: DashboardResumen = {
-  informes: 0,
-  incidencias: 0,
-  sectores: 0,
-  fotografias: 0,
-  vuelos: 0,
-  comparaciones: 0,
-  informesListos: 0,
-  informesGenerando: 0,
-  informesError: 0,
-  incidenciasPendientes: 0,
-  incidenciasEnGestion: 0,
-  incidenciasResueltas: 0,
-  ultimosInformes: [],
-  ultimasComparaciones: [],
-  sectoresActivos: [],
-};
+const CENTRO_ZEAP: L.LatLngExpression = [-18.4805, -70.2995];
+const GOOGLE_SATELLITE =
+  'https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
 
-const formatearFecha = (valor: string) => {
+const formatearHora = (valor: string) => {
   const fecha = new Date(valor);
-  if (Number.isNaN(fecha.getTime())) return valor;
-  return fecha.toLocaleString('es-CL', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
+  if (Number.isNaN(fecha.getTime())) return '--:--:--';
+  return fecha.toLocaleTimeString('es-CL', {
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
   });
 };
 
-const ESTADO_CLASES: Record<string, string> = {
-  LISTO: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  GENERANDO: 'border-amber-200 bg-amber-50 text-amber-700',
-  ERROR: 'border-red-200 bg-red-50 text-red-700',
+const escaparHtml = (valor: string) =>
+  valor
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+
+const contenidoPopup = (punto: PuntoRuta, indice: number, total: number) => {
+  const urlImagen = punto.urlPreview ?? punto.urlMiniatura ?? punto.url;
+
+  return `
+  <div style="min-width:220px;max-width:320px;font-family:Arial,sans-serif;color:#0f2740">
+    ${
+      urlImagen
+        ? `<a href="${escaparHtml(punto.url ?? urlImagen)}" target="_blank" rel="noopener noreferrer" style="display:block;margin-bottom:10px;background:#0b2336;overflow:hidden">
+             <img src="${escaparHtml(urlImagen)}" alt="${escaparHtml(punto.nombreArchivo)}" style="display:block;width:100%;height:190px;object-fit:cover" loading="lazy" />
+           </a>`
+        : ''
+    }
+    <div style="font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#0f766e">
+      Punto ${indice + 1} de ${total}
+    </div>
+    <div style="margin-top:4px;font-size:12px;font-weight:800;word-break:break-word">
+      ${escaparHtml(punto.nombreArchivo)}
+    </div>
+    <div style="margin-top:8px;font-size:11px;line-height:1.55">
+      <strong>Hora:</strong> ${formatearHora(punto.fechaCaptura)}<br>
+      <strong>Coordenadas:</strong> ${punto.latitud.toFixed(6)}, ${punto.longitud.toFixed(6)}
+      ${
+        punto.altitud !== null
+          ? `<br><strong>Altitud:</strong> ${punto.altitud.toFixed(2)} m`
+          : ''
+      }
+    </div>
+    ${
+      punto.url
+        ? `<a href="${escaparHtml(punto.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:9px;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f766e;text-decoration:none">
+             Abrir imagen original ↗
+           </a>`
+        : ''
+    }
+  </div>
+`;
 };
 
 export const Inicio = () => {
-  const navigate = useNavigate();
-  const [resumen, setResumen] = useState<DashboardResumen>(RESUMEN_INICIAL);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInstance = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+
+  const [vuelo, setVuelo] = useState<UltimoVueloMapa | null>(null);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+
+  useEffect(() => {
+    if (!mapRef.current || mapInstance.current) return;
+
+    const map = L.map(mapRef.current, {
+      center: CENTRO_ZEAP,
+      zoom: 15,
+      zoomControl: true,
+      attributionControl: true,
+      preferCanvas: false,
+    });
+
+    L.tileLayer(GOOGLE_SATELLITE, {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      maxZoom: 21,
+      maxNativeZoom: 20,
+      attribution: 'Imágenes satelitales © Google',
+    }).addTo(map);
+
+    L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+    layerRef.current = L.layerGroup().addTo(map);
+    mapInstance.current = map;
+
+    window.setTimeout(() => map.invalidateSize(), 250);
+
+    return () => {
+      map.remove();
+      mapInstance.current = null;
+      layerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let activo = true;
+    setCargando(true);
+    setError(null);
 
-    void dashboardService
-      .obtener()
-      .then((datos) => {
-        if (activo) setResumen(datos);
+    mapaService
+      .obtenerUltimoVuelo()
+      .then((resultado) => {
+        if (activo) setVuelo(resultado);
       })
-      .catch(() => undefined)
+      .catch((excepcion: unknown) => {
+        if (!activo) return;
+        const mensaje =
+          excepcion instanceof Error
+            ? excepcion.message
+            : 'No fue posible cargar el último vuelo.';
+        setVuelo(null);
+        setError(
+          mensaje.includes('404')
+            ? 'No hay vuelos con fotografías georreferenciadas.'
+            : mensaje,
+        );
+      })
       .finally(() => {
         if (activo) setCargando(false);
       });
@@ -76,341 +142,126 @@ export const Inicio = () => {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [recarga]);
 
-  const contadores = [
-    {
-      icon: FileText,
-      value: resumen.informes,
-      label: 'Informes',
-      detail: `${resumen.informesListos} listos`,
-    },
-    {
-      icon: Camera,
-      value: resumen.fotografias,
-      label: 'Fotografías',
-      detail: `${resumen.vuelos} lotes`,
-    },
-    {
-      icon: Columns2,
-      value: resumen.comparaciones,
-      label: 'Comparaciones',
-      detail: 'registradas',
-    },
-    {
-      icon: ClipboardList,
-      value: resumen.incidencias,
-      label: 'Incidencias',
-      detail: `${resumen.incidenciasPendientes} pendientes`,
-    },
-    {
-      icon: MapPin,
-      value: resumen.sectores,
-      label: 'Sectores activos',
-      detail: 'en operación',
-    },
-    {
-      icon: Images,
-      value: resumen.vuelos,
-      label: 'Lotes de ingesta',
-      detail: 'en el sistema',
-    },
-  ];
+  useEffect(() => {
+    const map = mapInstance.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
 
-  const estadoInformes = [
-    {
-      label: 'Listos',
-      value: resumen.informesListos,
-      className: 'bg-emerald-500',
-    },
-    {
-      label: 'Generando',
-      value: resumen.informesGenerando,
-      className: 'bg-amber-400',
-    },
-    {
-      label: 'Con error',
-      value: resumen.informesError,
-      className: 'bg-red-500',
-    },
-  ];
+    layer.clearLayers();
+    const puntos = vuelo?.puntos ?? [];
 
-  const estadoIncidencias = [
-    {
-      label: 'Pendientes',
-      value: resumen.incidenciasPendientes,
-      className: 'bg-red-500',
-    },
-    {
-      label: 'En gestión',
-      value: resumen.incidenciasEnGestion,
-      className: 'bg-amber-400',
-    },
-    {
-      label: 'Resueltas',
-      value: resumen.incidenciasResueltas,
-      className: 'bg-emerald-500',
-    },
-  ];
+    if (puntos.length === 0) {
+      map.setView(CENTRO_ZEAP, 15);
+      return;
+    }
+
+    const latlngs = puntos.map(
+      (punto) => [punto.latitud, punto.longitud] as L.LatLngTuple,
+    );
+
+    L.polyline(latlngs, {
+      color: '#FACC15',
+      weight: 4,
+      opacity: 0.95,
+      dashArray: '10 7',
+      lineCap: 'round',
+    }).addTo(layer);
+
+    const mostrarTiempoPermanente = puntos.length <= 12;
+
+    puntos.forEach((punto, indice) => {
+      const marker = L.circleMarker([punto.latitud, punto.longitud], {
+        radius: 7,
+        color: '#92400E',
+        weight: 2,
+        fillColor: '#FACC15',
+        fillOpacity: 1,
+      });
+
+      marker.bindPopup(contenidoPopup(punto, indice, puntos.length), {
+        maxWidth: 340,
+        className: 'epa-map-popup',
+      });
+
+      marker.bindTooltip(
+        mostrarTiempoPermanente
+          ? `${indice + 1} · ${formatearHora(punto.fechaCaptura)}`
+          : `${indice + 1}`,
+        {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -8],
+          className: 'epa-map-label',
+        },
+      );
+
+      marker.addTo(layer);
+    });
+
+    if (latlngs.length === 1) {
+      map.setView(latlngs[0], 18);
+    } else {
+      map.fitBounds(L.latLngBounds(latlngs), {
+        padding: [42, 42],
+        maxZoom: 18,
+      });
+    }
+  }, [vuelo]);
+
+  const puntos = vuelo?.puntos ?? [];
 
   return (
-    <div className="min-h-full bg-white/95">
+    <div className="page-fill flex flex-col bg-white/95">
       <ModuloHeader
-        icon={LayoutDashboard}
-        eyebrow="Centro de operaciones"
-        title="Panel de control"
-        subtitle="Resumen operativo actualizado desde la base de datos del sistema EPA/ZEAP."
+        icon={Plane}
+        title="Última Misión de Vuelo"
+        actions={
+          <ModuloButton
+            variant="secondary"
+            className="h-10 w-10 !rounded-full !px-0"
+            onClick={() => setRecarga((valor) => valor + 1)}
+            disabled={cargando}
+            aria-label="Actualizar último vuelo"
+            title="Actualizar último vuelo"
+          >
+            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
+          </ModuloButton>
+        }
       />
 
-      <div className="space-y-5 p-4 md:p-6">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {contadores.map((contador, index) => {
-            const Icon = contador.icon;
-            return (
-              <motion.div
-                key={contador.label}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: index * 0.04 }}
-                className="flex items-center gap-4 border border-slate-200 bg-white px-4 py-4 shadow-sm"
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center bg-[#003B5C] text-[#7DD3FC]">
-                  <Icon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <NumberFlow
-                    value={contador.value}
-                    locales="es-CL"
-                    className="font-mono text-2xl font-black leading-none tracking-tighter text-[#003B5C] tabular-nums"
-                  />
-                  <p className="mt-1 text-[9px] font-black uppercase tracking-[0.16em] text-[#0F766E]">
-                    {contador.label}
+      <div className="flex min-h-[520px] flex-1">
+        <section className="relative flex min-h-[520px] flex-1 flex-col overflow-hidden border-0 bg-slate-100 shadow-none">
+          <div className="absolute inset-0">
+            <div ref={mapRef} className="absolute inset-0 z-0" />
+
+            {!cargando && puntos.length === 0 && (
+              <div className="absolute inset-0 z-[450] flex items-center justify-center bg-[#002B45]/55 p-6 backdrop-blur-[2px]">
+                <div className="max-w-sm border border-white/15 bg-white px-6 py-5 text-center shadow-2xl">
+                  <MapPin className="mx-auto h-7 w-7 text-[#0F766E]" />
+                  <p className="mt-3 text-sm font-black uppercase tracking-tight text-[#003B5C]">
+                    Sin puntos georreferenciados
                   </p>
-                  <p className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-slate-400">
-                    {contador.detail}
+                  <p className="mt-2 text-xs font-medium leading-relaxed text-slate-500">
+                    {error ??
+                      'El último vuelo no contiene fotografías con coordenadas GPS. Ingesta una captura DJI con metadatos para visualizar el recorrido.'}
                   </p>
                 </div>
-              </motion.div>
-            );
-          })}
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-          <section className="border border-slate-200 bg-white shadow-sm">
-            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-                  Últimos informes
-                </p>
-                <p className="mt-1 text-[10px] font-medium text-slate-400">
-                  Generados desde el comparador o YOLOE.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/reportes')}
-                className="inline-flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-[#0F766E] hover:text-[#003B5C]"
-              >
-                Ver todos
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            </header>
-
-            {cargando ? (
-              <p className="px-4 py-10 text-center text-[10px] font-black uppercase tracking-wider text-slate-400">
-                Cargando dashboard...
-              </p>
-            ) : resumen.ultimosInformes.length === 0 ? (
-              <p className="px-4 py-10 text-center text-[10px] font-medium text-slate-400">
-                Todavía no hay informes creados.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {resumen.ultimosInformes.map((informe) => (
-                  <button
-                    key={informe.idInforme}
-                    type="button"
-                    onClick={() =>
-                      navigate('/reportes', {
-                        state: { abrirInforme: informe.idInforme },
-                      })
-                    }
-                    className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-sky-50"
-                  >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center bg-slate-50 text-[#0F766E]">
-                      <FileText className="h-3.5 w-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-black uppercase tracking-wide text-[#003B5C]">
-                        {informe.titulo || 'Informe sin título'}
-                      </span>
-                      <span className="mt-1 block text-[9px] font-medium uppercase tracking-wider text-slate-400">
-                        {informe.numero} · {informe.sectorCodigo || 'Sin sector'} ·{' '}
-                        {formatearFecha(informe.creadoEn)}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        'border px-2 py-1 text-[7px] font-black uppercase tracking-wider',
-                        ESTADO_CLASES[informe.estado] ??
-                          'border-slate-200 bg-slate-50 text-slate-500',
-                      )}
-                    >
-                      {informe.estado}
-                    </span>
-                  </button>
-                ))}
               </div>
             )}
-          </section>
 
-          <section className="border border-slate-200 bg-white shadow-sm">
-            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-                  Actividad de comparaciones
-                </p>
-                <p className="mt-1 text-[10px] font-medium text-slate-400">
-                  Últimos análisis realizados.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/comparaciones')}
-                className="inline-flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-[#0F766E] hover:text-[#003B5C]"
-              >
-                Historial
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            </header>
-
-            {cargando ? (
-              <p className="px-4 py-10 text-center text-[10px] font-black uppercase tracking-wider text-slate-400">
-                Cargando...
-              </p>
-            ) : resumen.ultimasComparaciones.length === 0 ? (
-              <p className="px-4 py-10 text-center text-[10px] font-medium text-slate-400">
-                Todavía no hay comparaciones registradas.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {resumen.ultimasComparaciones.map((comparacion) => (
-                  <div key={comparacion.idComparacion} className="px-4 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[8px] font-black uppercase tracking-wider text-[#0F766E]">
-                        {comparacion.modulo === 'yolo' ? 'YOLOE' : 'Comparador'}
-                      </span>
-                      <span className="text-[8px] font-medium text-slate-400">
-                        {formatearFecha(comparacion.creadoEn)}
-                      </span>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-[10px] font-medium leading-relaxed text-slate-500">
-                      {comparacion.resumen}
-                    </p>
-                  </div>
-                ))}
+            {cargando && (
+              <div className="absolute inset-0 z-[450] flex items-center justify-center bg-[#002B45]/45">
+                <div className="flex items-center gap-2 border border-white/20 bg-[#003B5C] px-4 py-3 text-[9px] font-black uppercase tracking-[0.16em] text-white">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  Cargando último vuelo
+                </div>
               </div>
             )}
-          </section>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <EstadoPanel
-            titulo="Estado de informes"
-            subtitulo={`${resumen.informes} informes registrados`}
-            datos={estadoInformes}
-            icon={FileText}
-          />
-          <EstadoPanel
-            titulo="Incidencias"
-            subtitulo={`${resumen.incidencias} hallazgos registrados`}
-            datos={estadoIncidencias}
-            icon={ClipboardList}
-          />
-
-          <section className="border border-slate-200 bg-white shadow-sm">
-            <header className="border-b border-slate-200 px-4 py-3">
-              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-                Sectores activos
-              </p>
-              <p className="mt-1 text-[10px] font-medium text-slate-400">
-                {resumen.sectores} sectores disponibles.
-              </p>
-            </header>
-            {resumen.sectoresActivos.length === 0 ? (
-              <p className="px-4 py-8 text-center text-[10px] font-medium text-slate-400">
-                Sin sectores activos.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2 p-4">
-                {resumen.sectoresActivos.map((sector) => (
-                  <span
-                    key={sector.idSector}
-                    className="inline-flex items-center gap-1.5 border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider text-slate-600"
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: sector.color || '#0F766E' }}
-                    />
-                    {sector.codigo}
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
-  );
-};
-
-const EstadoPanel = ({
-  titulo,
-  subtitulo,
-  datos,
-  icon: Icon,
-}: {
-  titulo: string;
-  subtitulo: string;
-  datos: Array<{ label: string; value: number; className: string }>;
-  icon: typeof FileText;
-}) => {
-  const total = datos.reduce((acumulado, item) => acumulado + item.value, 0);
-
-  return (
-    <section className="border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
-        <Icon className="h-4 w-4 text-[#0F766E]" />
-        <div>
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-            {titulo}
-          </p>
-          <p className="mt-1 text-[10px] font-medium text-slate-400">{subtitulo}</p>
-        </div>
-      </header>
-      <div className="space-y-3 p-4">
-        {datos.map((dato) => (
-          <div key={dato.label}>
-            <div className="flex items-center justify-between gap-2 text-[9px] font-black uppercase tracking-wider">
-              <span className="text-slate-500">{dato.label}</span>
-              <span className="text-[#003B5C]">{dato.value}</span>
-            </div>
-            <div className="mt-1 h-1.5 bg-slate-100">
-              <div
-                className={`h-full ${dato.className}`}
-                style={{
-                  width: `${total > 0 ? (dato.value / total) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-        ))}
-        {total === 0 && (
-          <p className="pt-1 text-center text-[9px] font-medium uppercase tracking-wider text-slate-400">
-            Sin datos registrados.
-          </p>
-        )}
-      </div>
-    </section>
   );
 };

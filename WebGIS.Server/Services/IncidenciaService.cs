@@ -16,11 +16,39 @@ public sealed class IncidenciaService(WebGisDbContext db)
             .Include(x => x.CategoriaEntidad)
             .Include(x => x.Evidencias)
             .ThenInclude(x => x.Fotografia)
+            .Include(x => x.Informes)
+            .ThenInclude(x => x.Informe)
             .OrderByDescending(x => x.Fecha)
             .ToListAsync(cancellationToken);
 
+        var historiales = await db.Historiales
+            .AsNoTracking()
+            .Where(x => incidencias.Select(i => i.IdIncidencia).Contains(x.IdIncidencia))
+            .OrderBy(x => x.FechaCambio)
+            .Select(x => new
+            {
+                x.IdIncidencia,
+                Dto = new HistorialAdminDto(
+                    x.FechaCambio,
+                    x.EstadoAnterior,
+                    x.EstadoNuevo),
+            })
+            .ToListAsync(cancellationToken);
+
+        var porIncidencia = historiales
+            .GroupBy(x => x.IdIncidencia)
+            .ToDictionary(
+                grupo => grupo.Key,
+                grupo => (IReadOnlyList<HistorialAdminDto>)grupo
+                    .Select(x => x.Dto)
+                    .ToList());
+
         return incidencias
-            .Select(x => Map(x, []))
+            .Select(x => Map(
+                x,
+                porIncidencia.TryGetValue(x.IdIncidencia, out var historial)
+                    ? historial
+                    : []))
             .ToList();
     }
 
@@ -34,6 +62,8 @@ public sealed class IncidenciaService(WebGisDbContext db)
             .Include(x => x.CategoriaEntidad)
             .Include(x => x.Evidencias)
             .ThenInclude(x => x.Fotografia)
+            .Include(x => x.Informes)
+            .ThenInclude(x => x.Informe)
             .FirstOrDefaultAsync(x => x.IdIncidencia == idIncidencia, cancellationToken);
 
         if (incidencia is null) return null;
@@ -208,6 +238,8 @@ public sealed class IncidenciaService(WebGisDbContext db)
                 x.IdFoto,
                 x.Fotografia?.NombreArchivo ?? string.Empty,
                 ConstruirUrl(x.Fotografia?.RutaRelativa) ?? string.Empty,
+                ConstruirUrl(x.Fotografia?.RutaPreview),
+                ConstruirUrl(x.Fotografia?.RutaMiniatura),
                 x.Tipo,
                 x.Orden))
             .ToList();
@@ -226,7 +258,16 @@ public sealed class IncidenciaService(WebGisDbContext db)
             incidencia.Latitud,
             incidencia.Longitud,
             evidencias,
-            historial);
+            historial,
+            incidencia.Informes
+                .Where(x => x.Informe is not null)
+                .OrderByDescending(x => x.Informe!.CreadoEn)
+                .Select(x => new InformeAsociadoDto(
+                    x.Informe!.IdInforme,
+                    x.Informe.Numero,
+                    x.Informe.Estado,
+                    x.Informe.CreadoEn))
+                .ToList());
     }
 
     private static string? ConstruirUrl(string? rutaRelativa) =>

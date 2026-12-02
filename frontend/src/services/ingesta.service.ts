@@ -9,6 +9,8 @@ export interface FotografiaDetalle {
   idFoto: number;
   nombreArchivo: string;
   url: string | null;
+  urlPreview?: string | null;
+  urlMiniatura?: string | null;
   mimeType: string | null;
   tamanoBytes: number | null;
   anchoPx: number | null;
@@ -50,8 +52,17 @@ export interface VueloResumen {
   sectorCodigo: string;
 }
 
+export interface ArchivoRechazado {
+  idRechazo: number;
+  nombreArchivo: string;
+  motivo: string;
+  detalle: string;
+  fechaDeteccion: string;
+}
+
 export interface VueloDetalle extends VueloResumen {
   fotografias: FotografiaDetalle[];
+  archivosRechazados: ArchivoRechazado[];
 }
 
 export const ingestaService = {

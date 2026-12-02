@@ -198,9 +198,10 @@ export const Ingesta = () => {
       conservarUrlsRef.current = false;
       setItems([]);
       setHayBorrador(false);
+      const rechazados = vuelo.archivosRechazados?.length ?? 0;
       ui.exito(
         'Lote guardado',
-        `${vuelo.codigoVuelo} · ${vuelo.totalArchivos} imágenes`,
+        `${vuelo.codigoVuelo} · ${vuelo.totalArchivos} archivos · ${rechazados} rechazados`,
       );
 
       if (irAlComparador) {

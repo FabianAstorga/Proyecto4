@@ -6,6 +6,7 @@ import { Login } from '@/paginas/Login';
 import { Inicio } from '@/paginas/Inicio';
 import { Ingesta } from '@/paginas/Ingesta';
 import { IngestaDetalle } from '@/paginas/IngestaDetalle';
+import { Incidencias } from '@/paginas/Incidencias';
 import { Comparador } from '@/paginas/Comparador';
 import { Comparaciones } from '@/paginas/Comparaciones';
 import { Reportes } from '@/paginas/Reportes';
@@ -38,6 +39,7 @@ const App = () => (
           <Route path="/inicio" element={<Inicio />} />
           <Route path="/ingesta" element={<Ingesta />} />
           <Route path="/ingesta/detalle/:idVuelo" element={<IngestaDetalle />} />
+          <Route path="/incidencias" element={<Incidencias />} />
           <Route path="/comparador" element={<Comparador />} />
           <Route path="/comparaciones" element={<Comparaciones />} />
           <Route path="/reportes" element={<Reportes />} />

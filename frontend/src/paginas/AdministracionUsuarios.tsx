@@ -99,7 +99,7 @@ export const AdministracionUsuarios = () => {
     if (!editando) return;
     const confirmar = await ui.confirmar(
       'Desactivar usuario',
-      'El usuario no podrÃ¡ iniciar sesiÃ³n nuevamente.',
+      'El usuario no podrá iniciar sesión nuevamente.',
     );
     if (!confirmar) return;
     try {
@@ -240,7 +240,7 @@ export const AdministracionUsuarios = () => {
               ))}
             </select>
           </Campo>
-          <Campo etiqueta="ContraseÃ±a">
+          <Campo etiqueta="Contraseña">
             <input
               type="password"
               value={formulario.password}
@@ -250,7 +250,7 @@ export const AdministracionUsuarios = () => {
                   password: event.target.value,
                 }))
               }
-              placeholder={editando ? 'Dejar vacÃ­o para mantener' : 'Epa2026!'}
+              placeholder={editando ? 'Dejar vacío para mantener' : 'Epa2026!'}
               className={INPUT}
             />
           </Campo>

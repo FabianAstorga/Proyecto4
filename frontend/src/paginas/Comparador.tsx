@@ -124,7 +124,7 @@ const crearCaptura = (foto: FotografiaGaleria): Capture => {
     lat: 0,
     lng: 0,
     archivo: foto.nombreArchivo,
-    src: foto.url,
+    src: foto.urlPreview ?? foto.url ?? '',
     vuelo: foto.codigoVuelo,
     operador: 'Operador EPA',
   };
@@ -285,12 +285,20 @@ export const Comparador = () => {
   }, [queryMetodo]);
 
   useEffect(() => {
+    const hayResultado = esYolo ? Boolean(resultadoYolo) : Boolean(urlProcesada);
     document.body.classList.toggle(
       'comparador-resultado',
-      paso === 3 && !mostrandoInforme,
+      paso === 3 && !mostrandoInforme && hayResultado,
     );
-    return () => document.body.classList.remove('comparador-resultado');
-  }, [paso, mostrandoInforme]);
+    document.body.classList.toggle(
+      'comparador-informe',
+      paso === 3 && mostrandoInforme,
+    );
+    return () => {
+      document.body.classList.remove('comparador-resultado');
+      document.body.classList.remove('comparador-informe');
+    };
+  }, [paso, mostrandoInforme, esYolo, resultadoYolo, urlProcesada]);
 
   useEffect(() => {
     setSidePanel(document.getElementById('modulo-side-panel'));
@@ -503,6 +511,7 @@ export const Comparador = () => {
 
     let activo = true;
     setResultadoYolo(null);
+    setCambiosYolo([]);
     setErrorYolo(null);
     setProcesandoYolo(true);
 
@@ -553,9 +562,12 @@ export const Comparador = () => {
 
   const cambiarModo = (next: ComparadorModo) => {
     setModo(next);
-    setPaso(1);
-    setFotoA(null);
-    setFotoB(null);
+    if (next === 'lote') {
+      const fotoReferencia = fotoA ?? fotoB;
+      if (fotoReferencia && fotoReferencia.idVuelo > 0) {
+        setIdVuelo(String(fotoReferencia.idVuelo));
+      }
+    }
   };
 
   const cambiarVuelo = (value: string) => {
@@ -629,8 +641,10 @@ export const Comparador = () => {
       titulo: `Informe de comparación - ${sectorCodigoComparacion || 'Sector EPA'}`,
       tipo: 'Comparación visual',
       metodoNombre: metodoLabel,
-      previewA: fotoA.url,
-      previewB: urlProcesada ?? fotoB.url,
+      fotoAId: fotoA.idFoto,
+      fotoBId: fotoB.idFoto,
+      previewA: fotoA.urlPreview ?? fotoA.url ?? '',
+      previewB: urlProcesada ?? fotoB.urlPreview ?? fotoB.url ?? '',
       hallazgos: [],
       resumen,
       comparacion: {
@@ -668,8 +682,10 @@ export const Comparador = () => {
       titulo: `Informe de detección YOLOE - ${sectorCodigoComparacion || 'Sector EPA'}`,
       tipo: 'Detección YOLOE',
       metodoNombre: 'YOLOE',
-      previewA: fotoA.url,
-      previewB: fotoB.url,
+      fotoAId: fotoA.idFoto,
+      fotoBId: fotoB.idFoto,
+      previewA: fotoA.urlPreview ?? fotoA.url ?? '',
+      previewB: fotoB.urlPreview ?? fotoB.url ?? '',
       hallazgos: cambiosActuales.map((cambio) => ({
         etiqueta: cambio.etiqueta,
         confirmado: cambio.confirmado,
@@ -730,7 +746,7 @@ export const Comparador = () => {
             >
               <div className="flex items-center gap-3 border-b border-slate-100 p-2.5">
                 <img
-                  src={foto.url}
+                  src={foto.urlMiniatura ?? foto.url ?? ''}
                   alt={foto.nombreArchivo}
                   className="h-12 w-16 rounded-lg object-cover"
                 />
@@ -1140,7 +1156,7 @@ export const Comparador = () => {
 
                           <div className="relative shrink-0 overflow-hidden border border-slate-200 bg-slate-100">
                             <img
-                              src={foto.url}
+                              src={foto.urlMiniatura ?? foto.url ?? ''}
                               alt={foto.nombreArchivo}
                               className="h-14 w-20 object-cover"
                             />
@@ -1233,7 +1249,7 @@ export const Comparador = () => {
             ) : esYolo ? (
               <div className="mx-auto h-full w-full max-w-[1600px]">
                 {procesandoYolo && !resultadoYolo && (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
+                  <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
                     <RefreshCw className="h-6 w-6 animate-spin text-[#0F766E]" />
                     <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
                       Procesando imágenes con YOLOE…
@@ -1256,8 +1272,9 @@ export const Comparador = () => {
                   >
                     <YoloResultado
                       resultado={resultadoYolo}
-                      urlA={fotoA.url}
-                      urlB={fotoB.url}
+                      urlA={fotoA.urlPreview ?? fotoA.url ?? ''}
+                      urlB={fotoB.urlPreview ?? fotoB.url ?? ''}
+                      cambiosIniciales={cambiosYolo}
                       onGenerarInforme={abrirInformeActual}
                       onCambiosChange={setCambiosYolo}
                     />
@@ -1267,7 +1284,7 @@ export const Comparador = () => {
             ) : (
               <div className="mx-auto h-full w-full max-w-[1600px]">
                 {procesando && (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
+                  <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white shadow-sm">
                     <RefreshCw className="h-6 w-6 animate-spin text-[#0F766E]" />
                     <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
                       Procesando imágenes…
@@ -1288,7 +1305,7 @@ export const Comparador = () => {
                     transition={{ duration: 0.35, ease: 'easeOut' }}
                     className="relative h-full"
                   >
-                    <div className="relative h-full overflow-hidden border border-white/10 bg-[#001a35] shadow-2xl">
+                    <div className="relative h-full min-h-[520px] overflow-hidden border border-white/10 bg-[#001a35] shadow-2xl">
                       <img
                         src={
                           vistaClasica === 'A'
@@ -1296,7 +1313,7 @@ export const Comparador = () => {
                             : comparacion.captureB.src
                         }
                         alt={`Imagen ${vistaClasica}`}
-                        className="block h-full w-full object-fill"
+                        className="absolute inset-0 h-full w-full object-fill"
                       />
                       <span className="pointer-events-none absolute left-3 top-3 z-20 border border-white/15 bg-black/25 px-2 py-1.5 text-[8px] font-black uppercase tracking-[0.16em] text-white/75 backdrop-blur-sm">
                         Imagen {vistaClasica}
@@ -1306,17 +1323,19 @@ export const Comparador = () => {
                           type="button"
                           onClick={() => setVistaClasica('A')}
                           aria-label="Ver imagen A"
-                          className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+                          className="inline-flex h-10 items-center gap-1 rounded-full border border-sky-300 bg-sky-600 px-4 text-[9px] font-black uppercase tracking-wider text-white shadow-lg transition-colors hover:bg-sky-500"
                         >
-                          <ChevronLeft className="h-5 w-5" />
+                          <ChevronLeft className="h-4 w-4" />
+                          A
                         </button>
                         <button
                           type="button"
                           onClick={() => setVistaClasica('B')}
                           aria-label="Ver imagen B"
-                          className="grid h-10 w-10 place-items-center rounded-full border border-slate-400/50 bg-transparent text-slate-300 backdrop-blur-sm transition-colors hover:bg-white/10"
+                          className="inline-flex h-10 items-center gap-1 rounded-full border border-sky-300 bg-sky-600 px-4 text-[9px] font-black uppercase tracking-wider text-white shadow-lg transition-colors hover:bg-sky-500"
                         >
-                          <ChevronRight className="h-5 w-5" />
+                          B
+                          <ChevronRight className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -1473,7 +1492,7 @@ const ResumenSeleccion = ({
 
     {foto ? (
       <img
-        src={foto.url}
+        src={foto.urlMiniatura ?? foto.url ?? ''}
         alt={`Imagen ${slot}`}
         className="h-10 w-14 shrink-0 border border-slate-200 object-cover"
       />

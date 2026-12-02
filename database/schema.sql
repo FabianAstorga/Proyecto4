@@ -77,6 +77,8 @@ CREATE TABLE fotografia (
     fecha_captura  timestamptz  NOT NULL,
     id_vuelo       bigint       NOT NULL REFERENCES vuelo(id_vuelo) ON DELETE CASCADE,
     ruta_relativa  varchar(500),
+    ruta_preview   varchar(500),
+    ruta_miniatura varchar(500),
     mime_type      varchar(100),
     tamano_bytes   bigint CHECK (tamano_bytes >= 0),
     ancho_px       integer CHECK (ancho_px > 0),
@@ -179,3 +181,18 @@ CREATE TABLE comparacion (
     datos jsonb NOT NULL DEFAULT '{}'::jsonb,
     creado_en timestamptz NOT NULL DEFAULT now()
 );
+
+-- ----------------------------------------------------------------------------
+-- ARCHIVOS RECHAZADOS EN INGESTA
+-- ----------------------------------------------------------------------------
+CREATE TABLE archivo_rechazado (
+    id_rechazo bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_vuelo bigint NOT NULL REFERENCES vuelo(id_vuelo) ON DELETE CASCADE,
+    nombre_archivo varchar(255) NOT NULL,
+    motivo varchar(40) NOT NULL,
+    detalle text NOT NULL DEFAULT '',
+    fecha_deteccion timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ix_archivo_rechazado_vuelo
+    ON archivo_rechazado (id_vuelo);

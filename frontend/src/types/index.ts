@@ -1,5 +1,5 @@
 
-export type Role = 'Operador' | 'Directivo' | 'Admin';
+export type Role = 'Operador' | 'Admin';
 
 export interface SessionUser {
   id: number;

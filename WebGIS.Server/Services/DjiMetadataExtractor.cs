@@ -38,7 +38,12 @@ public static partial class DjiMetadataExtractor
 
     public static DjiMetadata Extraer(byte[] contenido, int? anchoPx)
     {
-        var texto = Encoding.UTF8.GetString(contenido);
+        // El XMP de DJI se encuentra en la cabecera del JPEG. Decodificar el
+        // archivo completo como texto multiplica el uso de memoria sin aportar
+        // información adicional para las imágenes de 5280 x 3956.
+        const int maximoBytesMetadatos = 2 * 1024 * 1024;
+        var longitud = Math.Min(contenido.Length, maximoBytesMetadatos);
+        var texto = Encoding.UTF8.GetString(contenido.AsSpan(0, longitud));
         var atributos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (Match match in AtributoRegex().Matches(texto))

@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -7,8 +6,6 @@ import {
   type FormEvent,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import useEmblaCarousel from 'embla-carousel-react';
-import Autoplay from 'embla-carousel-autoplay';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -283,18 +280,6 @@ export const Login = () => {
     };
   }, [isLoginOpen, mode]);
 
-  const [reportsEmblaRef, reportsEmblaApi] = useEmblaCarousel(
-    { loop: true, align: 'center', duration: 20 },
-    [
-      Autoplay({
-        delay: 3500,
-        stopOnInteraction: false,
-        stopOnMouseEnter: false,
-        stopOnFocusIn: false,
-      }),
-    ],
-  );
-  const [reportIndex, setReportIndex] = useState(0);
   const [informesPublicos, setInformesPublicos] = useState<InformeResumen[]>([]);
   const [informePublico, setInformePublico] = useState<InformeDetalle | null>(
     null,
@@ -320,19 +305,6 @@ export const Login = () => {
       setInformePublico(null);
     }
   };
-
-  const onReportSelect = useCallback(() => {
-    if (reportsEmblaApi) setReportIndex(reportsEmblaApi.selectedScrollSnap());
-  }, [reportsEmblaApi]);
-
-  useEffect(() => {
-    if (!reportsEmblaApi) return;
-    onReportSelect();
-    reportsEmblaApi.on('select', onReportSelect).on('reInit', onReportSelect);
-    return () => {
-      reportsEmblaApi.off('select', onReportSelect).off('reInit', onReportSelect);
-    };
-  }, [reportsEmblaApi, onReportSelect]);
 
   const handlePanelScroll = () => {
     const node = scrollRef.current;
@@ -506,17 +478,18 @@ export const Login = () => {
                   </p>
                 </div>
               ) : (
-                <div className="embla overflow-visible" ref={reportsEmblaRef}>
-                  <div className="flex h-[390px] touch-pan-y items-center md:h-[430px]">
-                    {informesPublicos.slice(0, 5).map((reporte, index) => (
-                      <div
-                        key={reporte.idInforme}
-                        className="min-w-0 flex-[0_0_90%] px-2 md:flex-[0_0_42%] lg:flex-[0_0_35%]"
-                      >
-                        <ReporteCard reporte={reporte} active={index === reportIndex} />
-                      </div>
-                    ))}
-                  </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  {informesPublicos.slice(0, 3).map((reporte, index) => (
+                    <div
+                      key={reporte.idInforme}
+                      className={cn(
+                        index === 1 && "hidden sm:block",
+                        index === 2 && "hidden md:block",
+                      )}
+                    >
+                      <ReporteCard reporte={reporte} active={true} />
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -737,6 +710,18 @@ export const Login = () => {
                           </button>
                         </div>
                       </form>
+
+                      <div className="mt-5 border border-[#003B5C]/10 bg-white/65 px-4 py-3">
+                        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#0F766E]">
+                          Acceso operador de prueba
+                        </p>
+                        <p className="mt-1.5 break-all font-mono text-xs font-semibold text-[#002855]">
+                          operador@epa.cl
+                        </p>
+                        <p className="font-mono text-xs font-semibold text-[#002855]">
+                          Epa2026!
+                        </p>
+                      </div>
                     </motion.div>
                   ) : (
                     <motion.div

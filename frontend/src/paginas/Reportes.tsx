@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import {
   Calendar,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
-  FilePlus2,
+  FileDown,
   FileText,
   MapPin,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
-import { ModuloButton } from '@/components/ModuloButton';
 import { ModuloHeader } from '@/components/ModuloHeader';
 import {
   informesService,
@@ -25,7 +22,6 @@ import { ui } from '@/utils/SwalService';
 const POR_PAGINA = 6;
 
 export const Reportes = () => {
-  const navigate = useNavigate();
   const location = useLocation();
   const [informes, setInformes] = useState<InformeResumen[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -33,7 +29,6 @@ export const Reportes = () => {
   const [detalle, setDetalle] = useState<InformeDetalle | null>(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [busqueda, setBusqueda] = useState('');
-  const [estadoFiltro, setEstadoFiltro] = useState('');
   const [sectorFiltro, setSectorFiltro] = useState('');
   const [pagina, setPagina] = useState(1);
   const [descargando, setDescargando] = useState(false);
@@ -47,7 +42,7 @@ export const Reportes = () => {
         for (const informe of lista) {
           const anterior = estadosConocidos.current.get(informe.idInforme);
           if (anterior && anterior !== 'LISTO' && informe.estado === 'LISTO') {
-            ui.exito('Informe listo', informe.numero);
+            ui.exito('Informe generado', informe.numero);
           }
         }
       }
@@ -106,7 +101,7 @@ export const Reportes = () => {
 
   useEffect(() => {
     setPagina(1);
-  }, [busqueda, estadoFiltro, sectorFiltro]);
+  }, [busqueda, sectorFiltro]);
 
   useEffect(() => {
     const id = (location.state as { abrirInforme?: number } | null)?.abrirInforme;
@@ -187,9 +182,8 @@ export const Reportes = () => {
       informe.titulo.toLowerCase().includes(texto) ||
       informe.tipo.toLowerCase().includes(texto) ||
       informe.sectorCodigo.toLowerCase().includes(texto);
-    const coincideEstado = !estadoFiltro || informe.estado === estadoFiltro;
     const coincideSector = !sectorFiltro || informe.sectorCodigo === sectorFiltro;
-    return coincideTexto && coincideEstado && coincideSector;
+    return coincideTexto && coincideSector;
   });
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
@@ -205,29 +199,10 @@ export const Reportes = () => {
 
   return (
     <div className="page-fill flex flex-col bg-white/95">
-      <ModuloHeader
-        icon={FileText}
-        title="Informes"
-        subtitle="Consulta los informes generados y abre su detalle sin salir de la bandeja."
-      />
+      <ModuloHeader icon={FileText} title="Informes" />
 
       <div className="flex flex-1 flex-col p-4 md:p-6">
         <section className="flex flex-1 flex-col border border-slate-200 bg-white shadow-sm">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#003B5C]">
-                Bandeja de informes
-              </p>
-              <p className="mt-1 text-[10px] font-medium text-slate-400">
-                Los informes se crean desde el comparador y quedan disponibles para descargar en PDF.
-              </p>
-            </div>
-            <ModuloButton onClick={() => navigate('/comparador')}>
-              <FilePlus2 className="h-4 w-4" />
-              Crear informe
-            </ModuloButton>
-          </header>
-
           {error && (
             <div className="border-b border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
               {error}
@@ -244,16 +219,6 @@ export const Reportes = () => {
                 className="w-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs font-medium text-slate-700 outline-none focus:border-[#0F766E]"
               />
             </label>
-            <select
-              value={estadoFiltro}
-              onChange={(event) => setEstadoFiltro(event.target.value)}
-              className="border border-slate-200 bg-white px-2.5 py-2 text-[9px] font-black uppercase tracking-wider text-slate-600 outline-none focus:border-[#0F766E]"
-            >
-              <option value="">Todos los estados</option>
-              <option value="LISTO">Listo</option>
-              <option value="GENERANDO">Generando</option>
-              <option value="ERROR">Error</option>
-            </select>
             <select
               value={sectorFiltro}
               onChange={(event) => setSectorFiltro(event.target.value)}
@@ -309,10 +274,6 @@ export const Reportes = () => {
                       <span className="text-[9px] font-black uppercase tracking-[0.14em] text-[#0F766E]">
                         {informe.numero}
                       </span>
-                      <span className="mt-1 inline-flex items-center gap-1 border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-emerald-700">
-                        <CheckCircle2 className="h-2.5 w-2.5" />
-                        {informe.estado}
-                      </span>
                     </div>
 
                     <div className="min-w-0">
@@ -350,10 +311,9 @@ export const Reportes = () => {
                       disabled={descargandoId !== null || informe.estado !== 'LISTO'}
                       title="Descargar PDF"
                       aria-label={`Descargar PDF de ${informe.numero}`}
-                      className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-2 text-[8px] font-black uppercase tracking-wider text-[#003B5C] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
+                      className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-[#003B5C] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <Download className="h-3.5 w-3.5" />
-                      {descargandoId === informe.idInforme ? 'Generando...' : 'PDF'}
+                      <FileDown className={`h-4 w-4 ${descargandoId === informe.idInforme ? 'animate-pulse' : ''}`} />
                     </button>
                   </div>
                 </div>
@@ -397,8 +357,8 @@ export const Reportes = () => {
             onClick={() => setDetalle(null)}
             className="absolute inset-0 cursor-default"
           />
-          <article className="relative z-10 w-full max-w-3xl border border-white/20 bg-white shadow-[0_40px_100px_rgba(0,0,0,0.45)]">
-            <header className="flex items-start justify-between gap-4 bg-[#003B5C] px-5 py-4 text-white">
+          <article className="relative z-10 w-full max-w-3xl overflow-hidden rounded-3xl border border-white/20 bg-white shadow-[0_30px_80px_rgba(0,0,0,0.35)]">
+            <header className="flex items-start justify-between gap-4 rounded-t-3xl bg-[#003B5C] px-5 py-4 text-white">
               <div>
                 <p className="text-[8px] font-black uppercase tracking-[0.2em] text-[#7DD3FC]">
                   Detalle de informe
@@ -412,10 +372,11 @@ export const Reportes = () => {
                   type="button"
                   onClick={() => void descargar()}
                   disabled={descargando}
-                  className="inline-flex items-center gap-1.5 border border-white/20 px-2.5 py-1.5 text-[8px] font-black uppercase tracking-wider text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50"
+                  aria-label="Descargar PDF"
+                  title="Descargar PDF"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-white/20 text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  {descargando ? 'Generando...' : 'PDF'}
+                  <FileDown className={`h-4 w-4 ${descargando ? 'animate-pulse' : ''}`} />
                 </button>
                 <button
                   type="button"
@@ -498,11 +459,44 @@ export const Reportes = () => {
 
                 <div>
                   <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
-                    Hallazgos asociados
+                    Hallazgos de la comparación
+                  </p>
+                  {!detalle.datos.hallazgos?.length ? (
+                    <p className="mt-1 text-[10px] font-medium text-slate-400">
+                      Sin hallazgos registrados en la comparación.
+                    </p>
+                  ) : (
+                    <div className="mt-2 grid gap-2 md:grid-cols-2">
+                      {detalle.datos.hallazgos.map((hallazgo, indice) => (
+                        <div
+                          key={`${hallazgo.etiqueta}-${indice}`}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                        >
+                          <span className="min-w-0 truncate text-[10px] font-semibold text-slate-600">
+                            {hallazgo.etiqueta}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[7px] font-black uppercase tracking-wider ${
+                              hallazgo.confirmado
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-amber-100 text-amber-700'
+                            }`}
+                          >
+                            {hallazgo.confirmado ? 'Confirmado' : 'Propuesto'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
+                    Incidencias asociadas
                   </p>
                   {detalle.incidencias.length === 0 ? (
                     <p className="mt-1 text-[10px] font-medium text-slate-400">
-                      Sin hallazgos asociados.
+                      Sin incidencias asociadas.
                     </p>
                   ) : (
                     <div className="mt-2 grid gap-2 md:grid-cols-2">

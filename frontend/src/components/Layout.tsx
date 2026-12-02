@@ -4,7 +4,7 @@ import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import { ModuloShell } from './ModuloShell';
 import { Navbar } from './Navbar';
 
-const MODULE_ORDER = ['/inicio', '/ingesta', '/administracion', '/comparador', '/comparaciones', '/reportes'];
+const MODULE_ORDER = ['/inicio', '/ingesta', '/incidencias', '/administracion', '/comparador', '/comparaciones', '/reportes'];
 
 const getDirection = (from: string, to: string) => {
   const fromIndex = MODULE_ORDER.indexOf(from);
@@ -49,7 +49,7 @@ export const Layout = () => {
           closing={closing}
           cardClassName="layout-card max-w-6xl"
         >
-          <div className="relative">
+          <div className="relative grid overflow-hidden">
             <AnimatePresence initial={false} custom={direction.current} mode="sync">
               <motion.div
                 key={location.pathname}
@@ -59,7 +59,7 @@ export const Layout = () => {
                 animate="center"
                 exit="exit"
                 transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-                className="relative min-h-full will-change-transform"
+                className="relative col-start-1 row-start-1 min-h-full w-full will-change-transform"
               >
                 <Outlet />
               </motion.div>

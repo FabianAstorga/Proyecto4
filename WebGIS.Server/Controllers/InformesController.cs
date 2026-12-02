@@ -80,12 +80,21 @@ public sealed class InformesController(
 [ApiController]
 [Authorize]
 [Route("api/incidencias")]
-public sealed class IncidenciasController(InformeService informeService) : ControllerBase
+public sealed class IncidenciasController(
+    InformeService informeService,
+    IncidenciaService incidenciaService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<IncidenciaResumenDto>>> Listar(
         CancellationToken cancellationToken)
     {
         return Ok(await informeService.ListarIncidenciasAsync(cancellationToken));
+    }
+
+    [HttpGet("registradas")]
+    public async Task<ActionResult<IReadOnlyList<IncidenciaAdminDto>>> ListarRegistradas(
+        CancellationToken cancellationToken)
+    {
+        return Ok(await incidenciaService.ListarAsync(cancellationToken));
     }
 }

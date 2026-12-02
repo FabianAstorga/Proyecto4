@@ -22,8 +22,17 @@ export interface EvidenciaAdmin {
   idFoto: number;
   nombreArchivo: string;
   url: string;
+  urlPreview?: string | null;
+  urlMiniatura?: string | null;
   tipo: string;
   orden: number;
+}
+
+export interface InformeAsociado {
+  idInforme: number;
+  numero: string;
+  estado: string;
+  creadoEn: string;
 }
 
 export interface HistorialAdmin {
@@ -47,6 +56,7 @@ export interface IncidenciaAdmin {
   longitud: number | null;
   evidencias: EvidenciaAdmin[];
   historial: HistorialAdmin[];
+  informes: InformeAsociado[];
 }
 
 export interface GuardarIncidenciaInput {

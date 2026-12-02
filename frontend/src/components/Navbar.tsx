@@ -3,8 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
+  ClipboardList,
   Columns2,
-  FilePlus2,
   FileText,
   History,
   Home,
@@ -135,6 +135,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: ImagePlus,
   },
   {
+    id: 'incidencias',
+    label: 'Incidencias',
+    path: '/incidencias',
+    icon: ClipboardList,
+  },
+  {
     id: 'administracion',
     label: 'Admin',
     path: '/administracion',
@@ -165,20 +171,6 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Informes',
     path: '/reportes',
     icon: FileText,
-    children: [
-      {
-        label: 'Crear desde comparador',
-        path: '/reportes/nuevo',
-        description: 'Crear un informe con los datos de la comparacion.',
-        icon: FilePlus2,
-      },
-      {
-        label: 'Lista de informes',
-        path: '/reportes',
-        description: 'Revisar y abrir los informes guardados.',
-        icon: FileText,
-      },
-    ],
   },
 ];
 
@@ -287,7 +279,7 @@ export const Navbar = () => {
                               active ? 'text-[#7DD3FC]' : '',
                             )}
                           />
-                          <span className="hidden sm:inline">{item.label}</span>
+                          <span className="hidden xl:inline">{item.label}</span>
                           <ChevronDown
                             className={cn(
                               'h-3 w-3 transition-transform',
@@ -373,7 +365,7 @@ export const Navbar = () => {
                       <Icon
                         className={cn('h-3.5 w-3.5', active ? 'text-[#7DD3FC]' : '')}
                       />
-                      <span className="hidden sm:inline">{item.label}</span>
+                      <span className="hidden xl:inline">{item.label}</span>
                     </span>
                   </NavLink>
                 );
@@ -382,14 +374,14 @@ export const Navbar = () => {
           </div>
 
           <div className="flex items-center gap-3 md:gap-5">
-            <div className="hidden items-center gap-3 border-l border-white/10 pl-4 md:flex">
+            <div className="hidden items-center gap-3 border-l border-white/10 pl-4 xl:flex">
               <div className="leading-none">
                 <p className="text-[10px] font-black uppercase tracking-widest text-white">
                   {user?.nombre ?? 'Invitado'}
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-[8px] font-bold uppercase tracking-[0.16em] text-[#7DD3FC]/70">
                   <ShieldCheck className="h-2.5 w-2.5" />
-                  {roleLabel(user?.rol)} Â· EPA
+                  {roleLabel(user?.rol)} · EPA
                 </p>
               </div>
             </div>
@@ -419,7 +411,7 @@ export const Navbar = () => {
                     <span className="absolute -top-1 right-3 h-2 w-2 rotate-45 border-l border-t border-[#7DD3FC]/20 bg-[#003B5C]" />
                     <div className="border-b border-white/10 px-3 py-3">
                       <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-[#7DD3FC]">
-                        <UserRound className="h-3 w-3" /> SesiÃ³n activa
+                        <UserRound className="h-3 w-3" /> Sesión activa
                       </p>
                       <p className="mt-2 text-xs font-black uppercase tracking-tight text-white">
                         {user?.nombre}
@@ -438,7 +430,7 @@ export const Navbar = () => {
                       role="menuitem"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Cerrar sesiÃ³n
+                      Cerrar sesión
                     </button>
                   </motion.div>
                 )}
@@ -448,8 +440,8 @@ export const Navbar = () => {
             <button
               type="button"
               onClick={() => setMobileOpen((open) => !open)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 lg:hidden"
-              aria-label="Abrir menÃº"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 xl:hidden"
+              aria-label="Abrir menú"
               aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -470,7 +462,7 @@ export const Navbar = () => {
                   {user?.nombre ?? 'Invitado'}
                 </p>
                 <p className="mt-1 text-[9px] font-black uppercase tracking-widest text-[#7DD3FC]">
-                  {roleLabel(user?.rol)} Â· EPA
+                  {roleLabel(user?.rol)} · EPA
                 </p>
               </div>
               <nav className="space-y-1">
@@ -554,7 +546,7 @@ export const Navbar = () => {
                 className="mt-3 flex w-full items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-[10px] font-black uppercase tracking-widest text-red-300"
               >
                 <LogOut className="h-4 w-4" />
-                Cerrar sesiÃ³n
+                Cerrar sesión
               </button>
             </motion.div>
           )}

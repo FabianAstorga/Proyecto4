@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -23,6 +24,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<AuthSession | null>(() =>
     authService.readSession(),
   );
+
+  useEffect(() => {
+    const onUnauthorized = () => setSession(null);
+    window.addEventListener('epa:unauthorized', onUnauthorized);
+    return () => {
+      window.removeEventListener('epa:unauthorized', onUnauthorized);
+    };
+  }, []);
 
   const login = useCallback(async (input: LoginInput) => {
     const next = await authService.login(input);

@@ -170,6 +170,24 @@ export const IngestaDetalle = () => {
                 </p>
               </header>
 
+              {vuelo.archivosRechazados.length > 0 && (
+                <div className="border-b border-amber-200 bg-amber-50 px-4 py-3">
+                  <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-800">
+                    {vuelo.archivosRechazados.length} archivo(s) rechazado(s)
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {vuelo.archivosRechazados.map((rechazo) => (
+                      <li key={rechazo.idRechazo} className="text-[9px] font-medium text-amber-800">
+                        <span className="font-black">{rechazo.nombreArchivo}</span>
+                        {' · '}
+                        {rechazo.motivo}
+                        {rechazo.detalle ? ` · ${rechazo.detalle}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <ul className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
                 {vuelo.fotografias.map((foto, index) => {
                   const active = foto.idFoto === seleccionada?.idFoto;
@@ -184,9 +202,9 @@ export const IngestaDetalle = () => {
                             : 'flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-slate-50'
                         }
                       >
-                        {foto.url ? (
+                        {(foto.urlMiniatura ?? foto.url) ? (
                           <img
-                            src={foto.url}
+                            src={foto.urlMiniatura ?? foto.url ?? ''}
                             alt={foto.nombreArchivo}
                             className="h-12 w-12 shrink-0 border border-slate-200 object-cover"
                           />
@@ -229,9 +247,9 @@ export const IngestaDetalle = () => {
               {seleccionada && (
                 <div className="p-4">
                   <div className="overflow-hidden border border-slate-200 bg-slate-50">
-                    {seleccionada.url ? (
+                    {(seleccionada.urlPreview ?? seleccionada.url) ? (
                       <img
-                        src={seleccionada.url}
+                        src={seleccionada.urlPreview ?? seleccionada.url ?? ''}
                         alt={seleccionada.nombreArchivo}
                         className="h-40 w-full object-cover"
                       />

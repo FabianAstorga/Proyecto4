@@ -129,6 +129,18 @@ body {
   height: clamp(560px, calc(100vh - 9rem), 860px);
 }
 
+@media (max-width: 1023px) {
+  .comparador-panel-resultado {
+    height: auto;
+    min-height: clamp(560px, calc(100vh - 9rem), 860px);
+  }
+}
+
+body.comparador-informe .layout-card {
+  min-height: 0;
+  height: auto;
+}
+
 .modulo-side-panel {
   display: none;
 }
@@ -321,4 +333,41 @@ body {
 .print-exact {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+}
+
+/* Mapa satelital del último vuelo */
+.leaflet-container {
+  font-family: Arial, sans-serif;
+  background: #0b2336;
+}
+
+.epa-map-label {
+  border: 1px solid #92400e !important;
+  border-radius: 2px !important;
+  background: #003b5c !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3) !important;
+  color: #ffffff !important;
+  font-family: Arial, sans-serif !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+  padding: 2px 4px !important;
+  white-space: nowrap !important;
+}
+
+.epa-map-label::before {
+  border-top-color: #003b5c !important;
+}
+
+.epa-map-popup .leaflet-popup-content-wrapper {
+  border-radius: 2px !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28) !important;
+}
+
+.epa-map-popup .leaflet-popup-content {
+  margin: 12px 14px !important;
+}
+
+.epa-map-popup .leaflet-popup-tip {
+  background: #ffffff !important;
 }

@@ -82,7 +82,17 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             ElaboradoPor = nombreUsuario,
             Observaciones = request.Observaciones.Trim(),
             IncluirComparacion = request.IncluirComparacion,
+            FotoAId = request.FotoAId,
+            FotoBId = request.FotoBId,
             IncidentIds = incidentesValidos,
+            Hallazgos = (request.Hallazgos ?? [])
+                .Where(hallazgo => !string.IsNullOrWhiteSpace(hallazgo.Etiqueta))
+                .Select(hallazgo => new HallazgoInforme
+                {
+                    Etiqueta = hallazgo.Etiqueta.Trim(),
+                    Confirmado = hallazgo.Confirmado,
+                })
+                .ToList(),
             Comparacion = request.Comparacion,
         };
 
@@ -148,6 +158,12 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
     private static InformeResumenDto MapResumen(Informe informe)
     {
         var datos = Deserializar(informe.Datos);
+        var totalHallazgos = ObtenerHallazgos(datos).Count;
+        if (totalHallazgos == 0)
+        {
+            totalHallazgos = informe.Incidencias.Count;
+        }
+
         return new InformeResumenDto(
             informe.IdInforme,
             informe.Numero,
@@ -158,12 +174,13 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             datos.FechaDesde,
             datos.FechaHasta,
             informe.CreadoEn,
-            informe.Incidencias.Count);
+            totalHallazgos);
     }
 
     private static InformeDetalleDto MapDetalle(Informe informe)
     {
         var datos = Deserializar(informe.Datos);
+        datos.Hallazgos = ObtenerHallazgos(datos);
         var incidencias = informe.Incidencias
             .Where(x => x.Incidencia is not null)
             .Select(x => new IncidenciaResumenDto(
@@ -181,6 +198,42 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             informe.CreadoEn,
             datos,
             incidencias);
+    }
+
+    private static List<HallazgoInforme> ObtenerHallazgos(ReporteDatos datos)
+    {
+        if (datos.Hallazgos is { Count: > 0 })
+        {
+            return datos.Hallazgos;
+        }
+
+        if (datos.Comparacion is not { } comparacion ||
+            comparacion.ValueKind != JsonValueKind.Object ||
+            !comparacion.TryGetProperty("cambios", out var cambios) ||
+            cambios.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return cambios
+            .EnumerateArray()
+            .Where(cambio => cambio.ValueKind == JsonValueKind.Object)
+            .Select(cambio =>
+            {
+                var etiqueta = cambio.TryGetProperty("etiqueta", out var valor)
+                    ? valor.GetString() ?? string.Empty
+                    : string.Empty;
+                var confirmado = cambio.TryGetProperty("confirmado", out var estado) &&
+                    estado.ValueKind == JsonValueKind.True;
+
+                return new HallazgoInforme
+                {
+                    Etiqueta = etiqueta.Trim(),
+                    Confirmado = confirmado,
+                };
+            })
+            .Where(hallazgo => !string.IsNullOrWhiteSpace(hallazgo.Etiqueta))
+            .ToList();
     }
 
     private static ReporteDatos Deserializar(string? datos)

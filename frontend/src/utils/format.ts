@@ -70,7 +70,6 @@ export const formatNumber = (value: number): string =>
   new Intl.NumberFormat('es-CL').format(value);
 
 export const roleLabel = (role?: string | null): string => {
-  if (role === 'Directivo') return 'Jefatura';
   if (role === 'Operador') return 'Operador';
   if (role === 'Admin') return 'Administrador';
   return 'Sin rol';

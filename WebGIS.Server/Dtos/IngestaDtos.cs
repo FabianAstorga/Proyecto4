@@ -18,6 +18,8 @@ public sealed record FotografiaDto(
     long IdFoto,
     string NombreArchivo,
     string? Url,
+    string? UrlPreview,
+    string? UrlMiniatura,
     string? MimeType,
     long? TamanoBytes,
     int? AnchoPx,
@@ -44,6 +46,8 @@ public sealed record FotografiaGaleriaDto(
     long IdFoto,
     string NombreArchivo,
     string Url,
+    string? UrlPreview,
+    string? UrlMiniatura,
     string? MimeType,
     long? TamanoBytes,
     int? AnchoPx,
@@ -83,6 +87,13 @@ public sealed record VueloResumenDto(
     long IdSector,
     string SectorCodigo);
 
+public sealed record ArchivoRechazadoDto(
+    long IdRechazo,
+    string NombreArchivo,
+    string Motivo,
+    string Detalle,
+    DateTimeOffset FechaDeteccion);
+
 public sealed record VueloDetalleDto(
     long IdVuelo,
     string CodigoVuelo,
@@ -91,4 +102,5 @@ public sealed record VueloDetalleDto(
     int TotalArchivos,
     long IdSector,
     string SectorCodigo,
-    IReadOnlyList<FotografiaDto> Fotografias);
+    IReadOnlyList<FotografiaDto> Fotografias,
+    IReadOnlyList<ArchivoRechazadoDto> ArchivosRechazados);

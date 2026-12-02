@@ -2,6 +2,12 @@ using System.Text.Json;
 
 namespace WebGIS.Server.Dtos;
 
+public sealed class HallazgoInforme
+{
+    public string Etiqueta { get; set; } = string.Empty;
+    public bool Confirmado { get; set; }
+}
+
 public sealed class ReporteDatos
 {
     public string Titulo { get; set; } = string.Empty;
@@ -14,7 +20,10 @@ public sealed class ReporteDatos
     public string ElaboradoPor { get; set; } = string.Empty;
     public string Observaciones { get; set; } = string.Empty;
     public bool IncluirComparacion { get; set; } = true;
+    public long? FotoAId { get; set; }
+    public long? FotoBId { get; set; }
     public List<long> IncidentIds { get; set; } = [];
+    public List<HallazgoInforme> Hallazgos { get; set; } = [];
     public JsonElement? Comparacion { get; set; }
 }
 
@@ -28,7 +37,10 @@ public sealed class CrearInformeRequest
     public string Destinatario { get; set; } = string.Empty;
     public string Observaciones { get; set; } = string.Empty;
     public bool IncluirComparacion { get; set; } = true;
+    public long? FotoAId { get; set; }
+    public long? FotoBId { get; set; }
     public List<long> IncidentIds { get; set; } = [];
+    public List<HallazgoInforme> Hallazgos { get; set; } = [];
     public JsonElement? Comparacion { get; set; }
 }
 

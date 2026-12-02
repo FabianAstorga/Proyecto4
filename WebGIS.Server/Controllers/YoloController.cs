@@ -13,17 +13,16 @@ public sealed class YoloController(YoloService yoloService) : ControllerBase
     [HttpPost("detectar")]
     [RequestSizeLimit(60_000_000)]
     public async Task<ActionResult<ComparacionYoloDto>> Detectar(
-        [FromForm] string prompt,
-        [FromForm] IFormFile imagenA,
-        [FromForm] IFormFile imagenB,
+        [FromForm] YoloDetectarRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(prompt))
+        if (string.IsNullOrWhiteSpace(request.Prompt))
         {
             return BadRequest(new { detail = "Indica al menos una clase a detectar." });
         }
 
-        if (imagenA.Length == 0 || imagenB.Length == 0)
+        if (request.ImagenA is null || request.ImagenB is null ||
+            request.ImagenA.Length == 0 || request.ImagenB.Length == 0)
         {
             return BadRequest(new { detail = "Debes enviar las imagenes A y B." });
         }
@@ -31,9 +30,9 @@ public sealed class YoloController(YoloService yoloService) : ControllerBase
         try
         {
             return Ok(await yoloService.CompararAsync(
-                prompt.Trim(),
-                imagenA,
-                imagenB,
+                request.Prompt.Trim(),
+                request.ImagenA,
+                request.ImagenB,
                 cancellationToken));
         }
         catch (YoloServiceException exception)

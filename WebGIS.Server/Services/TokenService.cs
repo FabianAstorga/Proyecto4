@@ -48,7 +48,7 @@ public sealed class TokenService(IConfiguration configuration)
         codigo.ToUpperInvariant() switch
         {
             "OPERADOR" => "Operador",
-            "DIRECTIVO" => "Directivo",
+            "DIRECTIVO" => "Operador",
             "ADMIN" => "Admin",
             _ => codigo,
         };

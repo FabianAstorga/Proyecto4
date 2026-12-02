@@ -55,17 +55,16 @@ export const ReporteDesdeComparador = () => {
   };
 
   return (
-    <div className="min-h-full bg-slate-50">
+    <div className="page-fill flex min-h-full flex-col bg-white/95">
       <ModuloHeader
         icon={FileText}
         eyebrow="Informe desde comparación"
         title="Crear informe"
-        subtitle="Completa los datos del informe antes de guardarlo en el sistema."
       />
 
       {!datos ? (
-        <div className="p-4 md:p-6">
-          <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div className="flex flex-1 flex-col p-4 md:p-6">
+          <div className="flex min-h-[420px] flex-1 flex-col items-center justify-center gap-4 border border-slate-200 bg-white p-8 text-center shadow-sm">
             <FilePlus2 className="h-8 w-8 text-slate-300" />
             <div>
               <p className="text-sm font-black uppercase tracking-tight text-[#003B5C]">
@@ -85,7 +84,7 @@ export const ReporteDesdeComparador = () => {
           </div>
         </div>
       ) : (
-        <div className="p-4 md:p-6">
+        <div className="flex flex-1 flex-col p-4 md:p-6">
           <ModalCrearInforme
             datos={datos}
             onClose={cerrar}

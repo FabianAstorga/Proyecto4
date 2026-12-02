@@ -8,6 +8,8 @@ public sealed class Fotografia
     public long IdVuelo { get; set; }
 
     public string? RutaRelativa { get; set; }
+    public string? RutaPreview { get; set; }
+    public string? RutaMiniatura { get; set; }
     public string? MimeType { get; set; }
     public long? TamanoBytes { get; set; }
     public int? AnchoPx { get; set; }

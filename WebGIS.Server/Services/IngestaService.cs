@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +74,8 @@ public sealed class IngestaService(
                 x.IdFoto,
                 x.NombreArchivo,
                 ConstruirUrl(x.RutaRelativa)!,
+                ConstruirUrl(x.RutaPreview),
+                ConstruirUrl(x.RutaMiniatura),
                 x.MimeType,
                 x.TamanoBytes,
                 x.AnchoPx,
@@ -108,6 +111,7 @@ public sealed class IngestaService(
             .AsNoTracking()
             .Include(x => x.Sector)
             .Include(x => x.Fotografias)
+            .Include(x => x.ArchivosRechazados)
             .FirstOrDefaultAsync(x => x.IdVuelo == idVuelo, cancellationToken);
 
         return vuelo is null ? null : MapVuelo(vuelo);
@@ -131,10 +135,11 @@ public sealed class IngestaService(
                 $"El lote no puede superar los {MaxArchivosPorLote} archivos.");
         }
 
-        var sectorExiste = await db.Sectores
-            .AnyAsync(x => x.IdSector == idSector, cancellationToken);
+        var sector = await db.Sectores
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.IdSector == idSector, cancellationToken);
 
-        if (!sectorExiste)
+        if (sector is null)
         {
             throw new IngestaValidacionException("El sector seleccionado no existe.");
         }
@@ -147,7 +152,7 @@ public sealed class IngestaService(
         var ahora = DateTimeOffset.UtcNow;
         var vuelo = new Vuelo
         {
-            CodigoVuelo = CrearCodigoVuelo(),
+            CodigoVuelo = CrearCodigoVuelo(sector.Codigo, ahora),
             FechaInicio = ahora,
             EstadoCarga = "RECIBIDO",
             TotalArchivos = archivos.Count,
@@ -172,6 +177,33 @@ public sealed class IngestaService(
             Directory.CreateDirectory(carpetaVuelo);
 
             DateTimeOffset? primeraFechaCaptura = null;
+            var rechazados = new List<ArchivoRechazado>();
+            var hashesAceptados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var aceptados = 0;
+
+            void Rechazar(string nombre, string motivo, string detalle)
+            {
+                rechazados.Add(new ArchivoRechazado
+                {
+                    IdVuelo = vuelo.IdVuelo,
+                    NombreArchivo = LimpiarNombre(nombre),
+                    Motivo = motivo,
+                    Detalle = detalle,
+                    FechaDeteccion = DateTimeOffset.UtcNow,
+                });
+            }
+
+            void EliminarArchivo(string ruta)
+            {
+                try
+                {
+                    if (File.Exists(ruta)) File.Delete(ruta);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "No fue posible eliminar {Ruta}", ruta);
+                }
+            }
 
             foreach (var archivo in archivos)
             {
@@ -179,42 +211,114 @@ public sealed class IngestaService(
 
                 if (archivo.Length == 0)
                 {
-                    throw new IngestaValidacionException(
-                        $"El archivo '{archivo.FileName}' está vacío.");
+                    Rechazar(archivo.FileName, "VACIO", "El archivo no contiene datos.");
+                    continue;
                 }
 
                 if (archivo.Length > maxBytes)
                 {
-                    throw new IngestaValidacionException(
-                        $"El archivo '{archivo.FileName}' supera el tamaño máximo permitido.");
+                    Rechazar(
+                        archivo.FileName,
+                        "TAMANO_EXCESIVO",
+                        "El archivo supera el tamaño máximo permitido.");
+                    continue;
                 }
 
                 var extension = Path.GetExtension(archivo.FileName);
                 if (!AllowedExtensions.Contains(extension))
                 {
-                    throw new IngestaValidacionException(
-                        $"El archivo '{archivo.FileName}' no es una imagen JPG, PNG o WEBP.");
-                }
-
-                byte[] bytes;
-                await using (var stream = archivo.OpenReadStream())
-                using (var memory = new MemoryStream())
-                {
-                    await stream.CopyToAsync(memory, cancellationToken);
-                    bytes = memory.ToArray();
-                }
-
-                using var imagen = Cv2.ImDecode(bytes, ImreadModes.Color);
-                if (imagen.Empty())
-                {
-                    throw new IngestaValidacionException(
-                        $"El archivo '{archivo.FileName}' no contiene una imagen válida.");
+                    Rechazar(
+                        archivo.FileName,
+                        "FORMATO_INVALIDO",
+                        "Solo se permiten imágenes JPG, PNG o WEBP.");
+                    continue;
                 }
 
                 var nombreGuardado = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
                 var rutaRelativa = $"vuelos/{vuelo.IdVuelo}/{nombreGuardado}";
                 var rutaAbsoluta = Path.Combine(carpetaVuelo, nombreGuardado);
-                var metadatos = DjiMetadataExtractor.Extraer(bytes, imagen.Width);
+                string hashSha256;
+
+                try
+                {
+                    hashSha256 = await GuardarArchivoConHashAsync(
+                        archivo,
+                        rutaAbsoluta,
+                        cancellationToken);
+                }
+                catch (Exception exception)
+                {
+                    EliminarArchivo(rutaAbsoluta);
+                    logger.LogWarning(
+                        exception,
+                        "No fue posible guardar {Archivo}.",
+                        archivo.FileName);
+                    Rechazar(
+                        archivo.FileName,
+                        "ERROR_ESCRITURA",
+                        "No fue posible guardar el archivo.");
+                    continue;
+                }
+
+                var cabecera = await LeerPrefijoAsync(
+                    rutaAbsoluta,
+                    2 * 1024 * 1024,
+                    cancellationToken);
+
+                var anchoPx = 0;
+                var altoPx = 0;
+
+                if (!ImageHeaderReader.TryLeerDimensiones(
+                        cabecera,
+                        out anchoPx,
+                        out altoPx))
+                {
+                    using var imagen = Cv2.ImDecode(
+                        await File.ReadAllBytesAsync(rutaAbsoluta, cancellationToken),
+                        ImreadModes.Color);
+
+                    if (imagen.Empty())
+                    {
+                        EliminarArchivo(rutaAbsoluta);
+                        Rechazar(
+                            archivo.FileName,
+                            "IMAGEN_INVALIDA",
+                            "El archivo no contiene una imagen válida.");
+                        continue;
+                    }
+
+                    anchoPx = imagen.Width;
+                    altoPx = imagen.Height;
+                }
+
+                if (anchoPx > 12000 ||
+                    altoPx > 12000 ||
+                    (long)anchoPx * altoPx > 100_000_000)
+                {
+                    EliminarArchivo(rutaAbsoluta);
+                    Rechazar(
+                        archivo.FileName,
+                        "DIMENSION_EXCESIVA",
+                        $"La imagen tiene dimensiones no permitidas ({anchoPx} x {altoPx}).");
+                    continue;
+                }
+
+                var duplicado = hashesAceptados.Contains(hashSha256) ||
+                    await db.Fotografias.AnyAsync(
+                        x => x.HashSha256 == hashSha256,
+                        cancellationToken);
+
+                if (duplicado)
+                {
+                    EliminarArchivo(rutaAbsoluta);
+                    Rechazar(
+                        archivo.FileName,
+                        "DUPLICADO",
+                        "La imagen ya existe en el sistema.");
+                    continue;
+                }
+
+                var metadatos = DjiMetadataExtractor.Extraer(cabecera, anchoPx);
                 var fechaCaptura = metadatos.FechaCaptura ?? ahora;
                 if (metadatos.EsImagenDron &&
                     metadatos.FechaCaptura.HasValue &&
@@ -224,7 +328,25 @@ public sealed class IngestaService(
                     primeraFechaCaptura = metadatos.FechaCaptura.Value;
                 }
 
-                await File.WriteAllBytesAsync(rutaAbsoluta, bytes, cancellationToken);
+                DerivadosImagen derivados;
+                try
+                {
+                    derivados = await ImageDerivativeService.GenerarAsync(
+                        rutaAbsoluta,
+                        rutaRelativa,
+                        Path.GetFileNameWithoutExtension(nombreGuardado),
+                        anchoPx,
+                        altoPx,
+                        cancellationToken);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(
+                        exception,
+                        "No fue posible generar derivados para {Archivo}.",
+                        archivo.FileName);
+                    derivados = new DerivadosImagen(null, null);
+                }
 
                 db.Fotografias.Add(new Fotografia
                 {
@@ -232,11 +354,13 @@ public sealed class IngestaService(
                     FechaCaptura = fechaCaptura,
                     IdVuelo = vuelo.IdVuelo,
                     RutaRelativa = rutaRelativa,
+                    RutaPreview = derivados.RutaPreview,
+                    RutaMiniatura = derivados.RutaMiniatura,
                     MimeType = ObtenerMime(extension, archivo.ContentType),
-                    TamanoBytes = bytes.LongLength,
-                    AnchoPx = imagen.Width,
-                    AltoPx = imagen.Height,
-                    HashSha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+                    TamanoBytes = archivo.Length,
+                    AnchoPx = anchoPx,
+                    AltoPx = altoPx,
+                    HashSha256 = hashSha256,
                     FechaCarga = ahora,
                     Metadatos = metadatos.Json,
                     Latitud = metadatos.Latitud,
@@ -260,14 +384,27 @@ public sealed class IngestaService(
                     GsdCmPx = metadatos.GsdCmPx,
                     EsImagenDron = metadatos.EsImagenDron,
                 });
+
+                hashesAceptados.Add(hashSha256);
+                aceptados++;
+            }
+
+            if (rechazados.Count > 0)
+            {
+                db.ArchivosRechazados.AddRange(rechazados);
             }
 
             if (primeraFechaCaptura.HasValue)
             {
                 vuelo.FechaInicio = primeraFechaCaptura.Value;
+                vuelo.CodigoVuelo = CrearCodigoVuelo(sector.Codigo, vuelo.FechaInicio);
             }
 
-            vuelo.EstadoCarga = "COMPLETADO";
+            vuelo.EstadoCarga = aceptados == 0
+                ? "ERROR"
+                : rechazados.Count == 0
+                    ? "COMPLETADO"
+                    : "COMPLETADO_CON_ERRORES";
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
@@ -280,6 +417,7 @@ public sealed class IngestaService(
                 .AsNoTracking()
                 .Include(x => x.Sector)
                 .Include(x => x.Fotografias)
+                .Include(x => x.ArchivosRechazados)
                 .FirstAsync(x => x.IdVuelo == vuelo.IdVuelo, cancellationToken);
 
             return MapVuelo(creado);
@@ -307,6 +445,81 @@ public sealed class IngestaService(
         }
     }
 
+
+    private static async Task<string> GuardarArchivoConHashAsync(
+        IFormFile archivo,
+        string rutaDestino,
+        CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+
+        try
+        {
+            await using var origen = archivo.OpenReadStream();
+            await using var destino = new FileStream(
+                rutaDestino,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                128 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+            int leidos;
+            while ((leidos = await origen.ReadAsync(
+                       buffer.AsMemory(0, buffer.Length),
+                       cancellationToken)) > 0)
+            {
+                await destino.WriteAsync(
+                    buffer.AsMemory(0, leidos),
+                    cancellationToken);
+                hash.AppendData(buffer, 0, leidos);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static async Task<byte[]> LeerPrefijoAsync(
+        string rutaArchivo,
+        int maximoBytes,
+        CancellationToken cancellationToken)
+    {
+        var longitud = (int)Math.Min(
+            new FileInfo(rutaArchivo).Length,
+            maximoBytes);
+        var resultado = new byte[longitud];
+        var offset = 0;
+
+        await using var stream = new FileStream(
+            rutaArchivo,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        while (offset < longitud)
+        {
+            var leidos = await stream.ReadAsync(
+                resultado.AsMemory(offset, longitud - offset),
+                cancellationToken);
+
+            if (leidos == 0)
+            {
+                break;
+            }
+
+            offset += leidos;
+        }
+
+        return offset == longitud ? resultado : resultado[..offset];
+    }
+
     private static VueloDetalleDto MapVuelo(Vuelo vuelo)
     {
         var fotos = vuelo.Fotografias
@@ -315,6 +528,8 @@ public sealed class IngestaService(
                 x.IdFoto,
                 x.NombreArchivo,
                 ConstruirUrl(x.RutaRelativa),
+                ConstruirUrl(x.RutaPreview),
+                ConstruirUrl(x.RutaMiniatura),
                 x.MimeType,
                 x.TamanoBytes,
                 x.AnchoPx,
@@ -346,7 +561,16 @@ public sealed class IngestaService(
             vuelo.TotalArchivos,
             vuelo.IdSector,
             vuelo.Sector?.Codigo ?? string.Empty,
-            fotos);
+            fotos,
+            vuelo.ArchivosRechazados
+                .OrderBy(x => x.IdRechazo)
+                .Select(x => new ArchivoRechazadoDto(
+                    x.IdRechazo,
+                    x.NombreArchivo,
+                    x.Motivo,
+                    x.Detalle,
+                    x.FechaDeteccion))
+                .ToList());
     }
 
     private static string? ConstruirUrl(string? rutaRelativa) =>
@@ -378,10 +602,20 @@ public sealed class IngestaService(
             : Path.Combine(environment.ContentRootPath, configured);
     }
 
-    private static string CrearCodigoVuelo()
+    private static string CrearCodigoVuelo(string sectorCodigo, DateTimeOffset fecha)
     {
-        var sufijo = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
-        return $"VUELO-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{sufijo}";
+        var sufijo = Guid.NewGuid().ToString("N")[..4].ToUpperInvariant();
+        var sector = string.Join(
+            "-",
+            sectorCodigo
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => part.ToUpperInvariant()));
+        if (string.IsNullOrWhiteSpace(sector))
+        {
+            sector = "SIN-SECTOR";
+        }
+
+        return $"VUELO {fecha.ToString("dd/MM/yy", CultureInfo.InvariantCulture)} · {sector} · {sufijo}";
     }
 
     private static string LimpiarNombre(string fileName)
