@@ -71,14 +71,26 @@ if (Test-Port 5433) {
     Write-Host "[OK] PostgreSQL ya esta escuchando en 5433." -ForegroundColor Green
 }
 else {
-    Write-Host "[..] PostgreSQL no responde. Intentando iniciar el servicio..." -ForegroundColor Yellow
+    Write-Host "[..] PostgreSQL no responde. Iniciando la instancia local del proyecto..." -ForegroundColor Yellow
+    $startPostgres = Join-Path $root "database\start-postgres.ps1"
     try {
-        $pgService = Get-Service -Name "postgresql*" -ErrorAction Stop |
-            Select-Object -First 1
-        if (-not $pgService) {
-            throw "No se encontro un servicio PostgreSQL instalado."
+        if (Test-Path $startPostgres) {
+            $process = Start-Process -FilePath "powershell" `
+                -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $startPostgres) `
+                -Wait -PassThru -NoNewWindow
+            if ($process.ExitCode -ne 0) {
+                throw "El script de PostgreSQL termino con codigo $($process.ExitCode)."
+            }
         }
-        Start-Service -Name $pgService.Name -ErrorAction Stop
+        else {
+            $pgService = Get-Service -Name "postgresql*" -ErrorAction Stop |
+                Select-Object -First 1
+            if (-not $pgService) {
+                throw "No se encontro la instancia local ni un servicio PostgreSQL."
+            }
+            Start-Service -Name $pgService.Name -ErrorAction Stop
+        }
+
         if (Wait-Port 5433 30) {
             Write-Host "[OK] PostgreSQL iniciado." -ForegroundColor Green
         }
@@ -88,7 +100,7 @@ else {
     }
     catch {
         Write-Host "[ERROR] No se pudo iniciar PostgreSQL: $($_.Exception.Message)" -ForegroundColor Red
-        Write-Host "        Ejecuta este lanzador como administrador si el servicio esta detenido." -ForegroundColor DarkYellow
+        Write-Host "        Revisa database\start-postgres.ps1." -ForegroundColor DarkYellow
     }
 }
 
@@ -205,5 +217,6 @@ Write-Host ""
 if (-not $NoBrowser -and (Test-Port 5328)) {
     Start-Process "https://webgis.pelardopolis.cl/login" | Out-Null
 }
+
 
 
