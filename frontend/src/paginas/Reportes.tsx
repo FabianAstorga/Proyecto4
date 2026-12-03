@@ -96,7 +96,6 @@ export const Reportes = () => {
       activo = false;
       window.clearInterval(intervalo);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -106,7 +105,6 @@ export const Reportes = () => {
   useEffect(() => {
     const id = (location.state as { abrirInforme?: number } | null)?.abrirInforme;
     if (id) void abrirDetalle(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
   const abrirDetalle = async (idInforme: number) => {

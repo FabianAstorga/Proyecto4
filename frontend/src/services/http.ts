@@ -50,6 +50,7 @@ async function request<T>(path: string, options: HttpOptions = {}): Promise<T> {
       const problem = (await response.json()) as { detail?: string; title?: string };
       message = problem.detail ?? problem.title ?? message;
     } catch {
+      // El backend puede responder sin JSON; conservamos el mensaje HTTP.
     }
     throw new ApiError(message, response.status);
   }

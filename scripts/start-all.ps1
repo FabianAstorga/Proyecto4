@@ -75,12 +75,9 @@ else {
     $startPostgres = Join-Path $root "database\start-postgres.ps1"
     try {
         if (Test-Path $startPostgres) {
-            $process = Start-Process -FilePath "powershell" `
+            Start-Process -FilePath "powershell" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $startPostgres) `
-                -Wait -PassThru -NoNewWindow
-            if ($process.ExitCode -ne 0) {
-                throw "El script de PostgreSQL termino con codigo $($process.ExitCode)."
-            }
+                -WindowStyle Hidden | Out-Null
         }
         else {
             $pgService = Get-Service -Name "postgresql*" -ErrorAction Stop |
@@ -217,6 +214,4 @@ Write-Host ""
 if (-not $NoBrowser -and (Test-Port 5328)) {
     Start-Process "https://webgis.pelardopolis.cl/login" | Out-Null
 }
-
-
 

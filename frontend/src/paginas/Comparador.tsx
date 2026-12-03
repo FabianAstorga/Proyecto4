@@ -50,15 +50,13 @@ type ComparadorModo = 'lote' | 'imagenes';
 type MetodoComparacion = AlgoritmoComparador | 'yolo';
 type Paso = 1 | 2 | 3;
 
-const PROMPT_AUTOMATICO =
-  'patio de contenedores, pila de contenedores, terminal de camiones';
+const PROMPT_AUTOMATICO = 'camiones con contenedores';
 
 const EJEMPLOS_YOLO = [
-  'patio de contenedores',
-  'pila de contenedores',
-  'terminal de camiones',
-  'contenedor',
-  'camion',
+  'camiones con contenedores',
+  'contenedores',
+  'gruas',
+  'baches',
 ];
 
 const METODOS: Array<{
@@ -965,7 +963,7 @@ export const Comparador = () => {
 
                     {modoAutomaticoYolo && (
                       <p className="mt-2 text-[9px] font-medium uppercase tracking-[0.12em] text-slate-400">
-                        Texto interno: patio de contenedores, pila de contenedores y terminal de camiones.
+                        Texto interno: camiones con contenedores.
                       </p>
                     )}
                   </div>

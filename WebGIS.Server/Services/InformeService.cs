@@ -96,6 +96,13 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             Comparacion = request.Comparacion,
         };
 
+        // El navegador puede enviar la comparación sin el arreglo de hallazgos.
+        // En ese caso se reconstruyen desde los cambios confirmados de la comparación.
+        if (datos.Hallazgos.Count == 0)
+        {
+            datos.Hallazgos = ObtenerHallazgos(datos);
+        }
+
         var ahora = DateTimeOffset.UtcNow;
         var consecutivo = await db.Informes.CountAsync(
             x => x.Estado != "PLANTILLA",

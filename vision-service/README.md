@@ -49,4 +49,12 @@ imagen   archivo de imagen
 
 El resultado incluye ancho, alto y las detecciones con clase, confianza y coordenadas.
 
+Prompt recomendado para el antepuerto:
+
+```text
+camiones con contenedores
+```
+
+El servicio lo traduce internamente a `trucks with shipping containers`.
+
 La primera solicitud descarga el modelo y el codificador de texto. Las siguientes son mas rapidas.

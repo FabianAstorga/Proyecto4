@@ -101,6 +101,7 @@ export const authService = {
       try {
         await http.post('/api/auth/logout');
       } catch {
+        // El cierre local debe completarse aunque el backend no responda.
       }
     }
     localStorage.removeItem(TOKEN_KEY);
