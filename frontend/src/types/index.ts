@@ -117,7 +117,6 @@ export interface GeneratedReport {
   id: string;
   numero: string;
   createdAt: string;
-  totalIncidencias: number;
   sector: string;
   fileName: string;
   sizeKb: number;

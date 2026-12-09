@@ -448,6 +448,39 @@ public sealed class YoloService(IHttpClientFactory httpClientFactory)
         }
     }
 
+    public async Task<ConteoVisionDto> ContarAsync(
+        byte[] contenidoImagen,
+        string nombreArchivo,
+        string? tipoContenido,
+        CancellationToken cancellationToken)
+    {
+        using var formulario = new MultipartFormDataContent();
+        using var contenido = new ByteArrayContent(contenidoImagen);
+        contenido.Headers.ContentType = new MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(tipoContenido)
+                ? "application/octet-stream"
+                : tipoContenido);
+        formulario.Add(contenido, "imagen", nombreArchivo);
+
+        var cliente = httpClientFactory.CreateClient("yolo");
+        using var respuesta = await cliente.PostAsync("/contar", formulario, cancellationToken);
+
+        if (!respuesta.IsSuccessStatusCode)
+        {
+            var detalle = await respuesta.Content.ReadAsStringAsync(cancellationToken);
+            throw new YoloServiceException(
+                string.IsNullOrWhiteSpace(detalle)
+                    ? "El servicio de conteo no respondi? correctamente."
+                    : detalle);
+        }
+
+        var resultado = await respuesta.Content.ReadFromJsonAsync<ConteoVisionDto>(
+            cancellationToken: cancellationToken);
+
+        return resultado ?? throw new YoloServiceException(
+            "El servicio de conteo devolvi? una respuesta vac?a.");
+    }
+
     private async Task<DeteccionImagenYoloDto> DetectarAsync(
         string prompt,
         byte[] contenidoImagen,

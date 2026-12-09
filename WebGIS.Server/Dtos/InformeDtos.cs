@@ -22,6 +22,9 @@ public sealed class ReporteDatos
     public bool IncluirComparacion { get; set; } = true;
     public long? FotoAId { get; set; }
     public long? FotoBId { get; set; }
+    public long? IdMisionActual { get; set; }
+    public long? IdMisionBase { get; set; }
+    public string? ModoComparacion { get; set; }
     public List<long> IncidentIds { get; set; } = [];
     public List<HallazgoInforme> Hallazgos { get; set; } = [];
     public JsonElement? Comparacion { get; set; }
@@ -44,6 +47,12 @@ public sealed class CrearInformeRequest
     public JsonElement? Comparacion { get; set; }
 }
 
+public sealed class CrearInformeComparacionRequest
+{
+    public string Modo { get; set; } = "anterior";
+    public long? BaseId { get; set; }
+}
+
 public sealed record IncidenciaResumenDto(
     long IdIncidencia,
     string CodigoIncidencia,
@@ -60,7 +69,9 @@ public sealed record InformeResumenDto(
     string FechaDesde,
     string FechaHasta,
     DateTimeOffset CreadoEn,
-    int TotalIncidencias);
+    int TotalIncidencias,
+    string Resumen,
+    string? MiniaturaUrl);
 
 public sealed record InformeDetalleDto(
     long IdInforme,
@@ -68,4 +79,7 @@ public sealed record InformeDetalleDto(
     string Estado,
     DateTimeOffset CreadoEn,
     ReporteDatos Datos,
-    IReadOnlyList<IncidenciaResumenDto> Incidencias);
+    IReadOnlyList<IncidenciaResumenDto> Incidencias,
+    string? ImagenAUrl,
+    string? ImagenBUrl,
+    ComparacionMisionDto? ComparacionMision);

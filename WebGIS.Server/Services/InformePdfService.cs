@@ -12,7 +12,8 @@ namespace WebGIS.Server.Services;
 public sealed class InformePdfService(
     WebGisDbContext db,
     IWebHostEnvironment environment,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    MisionPdfService misionPdfService)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -36,6 +37,28 @@ public sealed class InformePdfService(
             ?? throw new InformeValidacionException("El informe no existe.");
 
         var datos = Deserializar(informe.Datos);
+
+        if (datos.Tipo == "COMPARACION_LOTES" && datos.IdMisionActual.HasValue)
+        {
+            var pdf = await misionPdfService.GenerarAsync(
+                datos.IdMisionActual.Value,
+                datos.ModoComparacion ?? "anterior",
+                datos.IdMisionBase,
+                null,
+                cancellationToken);
+            var carpetaComparacion = Path.Combine(ObtenerRaizMedia(), "informes");
+            Directory.CreateDirectory(carpetaComparacion);
+            var nombreComparacion = $"{informe.Numero}.pdf";
+            var rutaComparacion = Path.Combine(carpetaComparacion, nombreComparacion);
+            await File.WriteAllBytesAsync(rutaComparacion, pdf, cancellationToken);
+
+            informe.RutaPdf = $"informes/{nombreComparacion}";
+            informe.Estado = "LISTO";
+            informe.ActualizadoEn = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+            return informe.RutaPdf;
+        }
+
         var hallazgos = ObtenerHallazgos(datos);
         var fotoA = datos.FotoAId.HasValue
             ? await db.Fotografias.AsNoTracking().FirstOrDefaultAsync(
@@ -343,6 +366,33 @@ public sealed class InformePdfService(
         return rutaRelativa;
     }
 
+    public async Task EliminarAsync(
+        long idInforme,
+        CancellationToken cancellationToken)
+    {
+        var informe = await db.Informes
+            .Include(x => x.Incidencias)
+            .FirstOrDefaultAsync(x => x.IdInforme == idInforme, cancellationToken)
+            ?? throw new InformeValidacionException("El informe no existe.");
+
+        if (!string.IsNullOrWhiteSpace(informe.RutaPdf))
+        {
+            var ruta = Path.Combine(ObtenerRaizMedia(), informe.RutaPdf);
+            if (File.Exists(ruta))
+            {
+                File.Delete(ruta);
+            }
+        }
+
+        if (informe.Incidencias.Count > 0)
+        {
+            db.InformeIncidencias.RemoveRange(informe.Incidencias);
+        }
+
+        db.Informes.Remove(informe);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<byte[]> ObtenerAsync(
         long idInforme,
         CancellationToken cancellationToken)
@@ -352,8 +402,12 @@ public sealed class InformePdfService(
             .FirstOrDefaultAsync(x => x.IdInforme == idInforme, cancellationToken)
             ?? throw new InformeValidacionException("El informe no existe.");
 
-        if (string.IsNullOrWhiteSpace(informe.RutaPdf))
+        var datos = Deserializar(informe.Datos);
+        if (datos.Tipo == "COMPARACION_LOTES" ||
+            string.IsNullOrWhiteSpace(informe.RutaPdf))
         {
+            // Los reportes de comparación se regeneran para que la descarga
+            // siempre incluya el formato y las correcciones más recientes.
             await GenerarAsync(idInforme, cancellationToken);
         }
 

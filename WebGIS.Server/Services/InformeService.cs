@@ -6,28 +6,17 @@ using WebGIS.Server.Models;
 
 namespace WebGIS.Server.Services;
 
-public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQueue)
+public sealed class InformeService(
+    WebGisDbContext db,
+    ReportesQueue reportesQueue,
+    MisionService misionService,
+    InformePdfService informePdfService)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
     };
-
-    public async Task<IReadOnlyList<IncidenciaResumenDto>> ListarIncidenciasAsync(
-        CancellationToken cancellationToken)
-    {
-        return await db.Incidencias
-            .AsNoTracking()
-            .Include(x => x.Sector)
-            .OrderBy(x => x.CodigoIncidencia)
-            .Select(x => new IncidenciaResumenDto(
-                x.IdIncidencia,
-                x.CodigoIncidencia,
-                x.Categoria,
-                x.Sector != null ? x.Sector.Codigo : string.Empty))
-            .ToListAsync(cancellationToken);
-    }
 
     public async Task<IReadOnlyList<InformeResumenDto>> ListarInformesAsync(
         CancellationToken cancellationToken)
@@ -39,7 +28,20 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             .OrderByDescending(x => x.CreadoEn)
             .ToListAsync(cancellationToken);
 
-        return informes.Select(MapResumen).ToList();
+        var datosPorInforme = informes
+            .Select(informe => new
+            {
+                Informe = informe,
+                Datos = Deserializar(informe.Datos),
+            })
+            .ToList();
+        var urlsFotos = await CargarUrlsFotosAsync(
+            datosPorInforme.Select(x => x.Datos),
+            cancellationToken);
+
+        return datosPorInforme
+            .Select(x => MapResumen(x.Informe, x.Datos, urlsFotos))
+            .ToList();
     }
 
     public async Task<InformeDetalleDto> CrearInformeAsync(
@@ -141,6 +143,74 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
         return creado;
     }
 
+    public async Task<InformeDetalleDto> CrearInformeComparacionAsync(
+        long idUsuario,
+        string nombreUsuario,
+        long idMision,
+        CrearInformeComparacionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var modo = string.IsNullOrWhiteSpace(request.Modo)
+            ? "anterior"
+            : request.Modo.Trim().ToLowerInvariant();
+        var comparacion = await misionService.CompararAsync(
+            idMision,
+            modo,
+            request.BaseId,
+            null,
+            cancellationToken);
+
+        var ahora = DateTimeOffset.UtcNow;
+        var consecutivo = await db.Informes.CountAsync(
+            x => x.Estado != "PLANTILLA",
+            cancellationToken) + 1;
+
+        var datos = new ReporteDatos
+        {
+            Titulo = $"Comparación de lotes {comparacion.CodigoMision}",
+            Tipo = "COMPARACION_LOTES",
+            IdSector = 0,
+            SectorCodigo = "MULTISECTOR",
+            FechaDesde = comparacion.FechaSubidaMision.ToString("yyyy-MM-dd"),
+            FechaHasta = (comparacion.FechaSubidaMisionBase ?? comparacion.FechaSubidaMision)
+                .ToString("yyyy-MM-dd"),
+            Destinatario = "Jefatura EPA",
+            ElaboradoPor = nombreUsuario,
+            Observaciones = comparacion.Resumen,
+            IncluirComparacion = true,
+            IdMisionActual = idMision,
+            IdMisionBase = comparacion.IdMisionBase,
+            ModoComparacion = modo,
+            Comparacion = JsonSerializer.SerializeToElement(new
+            {
+                modo,
+                idMisionActual = idMision,
+                idMisionBase = comparacion.IdMisionBase,
+                codigoActual = comparacion.CodigoMision,
+                codigoBase = comparacion.CodigoMisionBase,
+                resumen = comparacion.Resumen,
+            }),
+        };
+
+        var informe = new Informe
+        {
+            Numero = $"INF-{ahora.Year}-{consecutivo:0000}",
+            Estado = "GENERANDO",
+            IdUsuario = idUsuario,
+            Datos = JsonSerializer.Serialize(datos, JsonOptions),
+            CreadoEn = ahora,
+            ActualizadoEn = ahora,
+        };
+
+        db.Informes.Add(informe);
+        await db.SaveChangesAsync(cancellationToken);
+        await informePdfService.GenerarAsync(informe.IdInforme, cancellationToken);
+
+        return await CargarDetalleAsync(informe.IdInforme, cancellationToken)
+            ?? throw new InformeValidacionException(
+                "No fue posible recuperar el informe de comparación.");
+    }
+
     public async Task<InformeDetalleDto?> ObtenerInformeAsync(
         long idInforme,
         CancellationToken cancellationToken)
@@ -159,12 +229,40 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             .ThenInclude(x => x!.Sector)
             .FirstOrDefaultAsync(x => x.IdInforme == idInforme, cancellationToken);
 
-        return informe is null ? null : MapDetalle(informe);
+        if (informe is null)
+        {
+            return null;
+        }
+
+        var datos = Deserializar(informe.Datos);
+        var urlsFotos = await CargarUrlsFotosAsync([datos], cancellationToken);
+        ComparacionMisionDto? comparacionMision = null;
+
+        if (datos.Tipo == "COMPARACION_LOTES" && datos.IdMisionActual.HasValue)
+        {
+            try
+            {
+                comparacionMision = await misionService.CompararAsync(
+                    datos.IdMisionActual.Value,
+                    datos.ModoComparacion ?? "anterior",
+                    datos.IdMisionBase,
+                    null,
+                    cancellationToken);
+            }
+            catch (MisionValidacionException)
+            {
+                comparacionMision = null;
+            }
+        }
+
+        return MapDetalle(informe, datos, urlsFotos, comparacionMision);
     }
 
-    private static InformeResumenDto MapResumen(Informe informe)
+    private static InformeResumenDto MapResumen(
+        Informe informe,
+        ReporteDatos datos,
+        IReadOnlyDictionary<long, FotoUrls> urlsFotos)
     {
-        var datos = Deserializar(informe.Datos);
         var totalHallazgos = ObtenerHallazgos(datos).Count;
         if (totalHallazgos == 0)
         {
@@ -181,12 +279,17 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             datos.FechaDesde,
             datos.FechaHasta,
             informe.CreadoEn,
-            totalHallazgos);
+            totalHallazgos,
+            datos.Observaciones,
+            ObtenerMiniaturaUrl(datos, urlsFotos));
     }
 
-    private static InformeDetalleDto MapDetalle(Informe informe)
+    private static InformeDetalleDto MapDetalle(
+        Informe informe,
+        ReporteDatos datos,
+        IReadOnlyDictionary<long, FotoUrls> urlsFotos,
+        ComparacionMisionDto? comparacionMision)
     {
-        var datos = Deserializar(informe.Datos);
         datos.Hallazgos = ObtenerHallazgos(datos);
         var incidencias = informe.Incidencias
             .Where(x => x.Incidencia is not null)
@@ -204,8 +307,73 @@ public sealed class InformeService(WebGisDbContext db, ReportesQueue reportesQue
             informe.Estado,
             informe.CreadoEn,
             datos,
-            incidencias);
+            incidencias,
+            ObtenerDetalle(datos.FotoAId, urlsFotos),
+            ObtenerDetalle(datos.FotoBId, urlsFotos),
+            comparacionMision);
     }
+
+    private sealed record FotoUrls(string? Miniatura, string? Detalle);
+
+    private async Task<Dictionary<long, FotoUrls>> CargarUrlsFotosAsync(
+        IEnumerable<ReporteDatos> datos,
+        CancellationToken cancellationToken)
+    {
+        var ids = datos
+            .SelectMany(item => new[] { item.FotoAId, item.FotoBId })
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var fotos = await db.Fotografias
+            .AsNoTracking()
+            .Where(foto => ids.Contains(foto.IdFoto))
+            .Select(foto => new
+            {
+                foto.IdFoto,
+                foto.RutaMiniatura,
+                foto.RutaPreview,
+                foto.RutaRelativa,
+            })
+            .ToListAsync(cancellationToken);
+
+        return fotos.ToDictionary(
+            foto => foto.IdFoto,
+            foto => new FotoUrls(
+                ConstruirUrl(foto.RutaMiniatura ?? foto.RutaPreview ?? foto.RutaRelativa),
+                ConstruirUrl(foto.RutaPreview ?? foto.RutaRelativa ?? foto.RutaMiniatura)));
+    }
+
+    private static string? ObtenerMiniaturaUrl(
+        ReporteDatos datos,
+        IReadOnlyDictionary<long, FotoUrls> urlsFotos) =>
+        ObtenerMiniatura(datos.FotoAId, urlsFotos) ??
+        ObtenerMiniatura(datos.FotoBId, urlsFotos);
+
+    private static string? ObtenerMiniatura(
+        long? idFoto,
+        IReadOnlyDictionary<long, FotoUrls> urlsFotos) =>
+        idFoto.HasValue && urlsFotos.TryGetValue(idFoto.Value, out var urls)
+            ? urls.Miniatura
+            : null;
+
+    private static string? ObtenerDetalle(
+        long? idFoto,
+        IReadOnlyDictionary<long, FotoUrls> urlsFotos) =>
+        idFoto.HasValue && urlsFotos.TryGetValue(idFoto.Value, out var urls)
+            ? urls.Detalle
+            : null;
+
+    private static string? ConstruirUrl(string? rutaRelativa) =>
+        string.IsNullOrWhiteSpace(rutaRelativa)
+            ? null
+            : $"/media/{rutaRelativa.Replace('\\', '/').TrimStart('/')}";
 
     private static List<HallazgoInforme> ObtenerHallazgos(ReporteDatos datos)
     {

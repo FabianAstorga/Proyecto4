@@ -30,4 +30,8 @@ export interface UltimoVueloMapa {
 export const mapaService = {
   obtenerUltimoVuelo: () =>
     http.get<UltimoVueloMapa>('/api/mapa/ultimo-vuelo'),
+  obtenerUltimoVueloPublico: () =>
+    http.get<UltimoVueloMapa>('/api/mapa/ultimo-vuelo-publico', {
+      auth: false,
+    }),
 };

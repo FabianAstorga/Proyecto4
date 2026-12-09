@@ -12,6 +12,7 @@ public sealed class AdministracionService(WebGisDbContext db)
     {
         return await db.Sectores
             .AsNoTracking()
+            .Where(x => x.Activo)
             .OrderBy(x => x.Codigo)
             .Select(x => new SectorAdminDto(
                 x.IdSector,
@@ -102,6 +103,29 @@ public sealed class AdministracionService(WebGisDbContext db)
             cancellationToken) ?? throw new AdministracionValidacionException("El sector no existe.");
 
         sector.Activo = false;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AsignarCapturaAsync(
+        long idSector,
+        long idCaptura,
+        CancellationToken cancellationToken)
+    {
+        var sector = await db.Sectores
+            .FirstOrDefaultAsync(x => x.IdSector == idSector, cancellationToken)
+            ?? throw new AdministracionValidacionException("El sector no existe.");
+
+        var captura = await db.SectorCapturas
+            .FirstOrDefaultAsync(x => x.IdCaptura == idCaptura, cancellationToken)
+            ?? throw new AdministracionValidacionException("La captura no existe.");
+
+        if (!sector.Activo)
+        {
+            throw new AdministracionValidacionException(
+                "No se puede asignar una captura a un sector inactivo.");
+        }
+
+        captura.IdSector = idSector;
         await db.SaveChangesAsync(cancellationToken);
     }
 

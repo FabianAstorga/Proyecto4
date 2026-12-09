@@ -5,7 +5,7 @@ Modelo relacional PostgreSQL/PostGIS para el sistema EPA/ZEAP.
 ## Componentes
 
 - `schema.sql`: esquema `epa` con las tablas del sistema.
-- `002-...sql` a `011-...sql`: migraciones incrementales.
+- `002-...sql` a `012-...sql`: migraciones incrementales (incluye capturas est?ndar y ROI).
 - `datos-prueba.sql`: datos de demostración.
 - `start-postgres.ps1` / `stop-postgres.ps1`: control de la instancia local.
 

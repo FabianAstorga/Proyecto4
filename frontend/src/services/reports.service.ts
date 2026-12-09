@@ -1,4 +1,5 @@
 import { API_BASE_URL, http, TOKEN_KEY } from './http';
+import type { ComparacionMision } from './misiones.service';
 
 export interface HallazgoInforme {
   etiqueta: string;
@@ -23,13 +24,6 @@ export interface ReporteDatos {
   comparacion?: unknown;
 }
 
-export interface IncidenciaResumen {
-  idIncidencia: number;
-  codigoIncidencia: string;
-  categoria: string;
-  sectorCodigo: string;
-}
-
 export interface InformeResumen {
   idInforme: number;
   numero: string;
@@ -40,7 +34,9 @@ export interface InformeResumen {
   fechaDesde: string;
   fechaHasta: string;
   creadoEn: string;
-  totalIncidencias: number;
+  totalIncidencias?: number;
+  resumen?: string;
+  miniaturaUrl?: string | null;
 }
 
 export interface InformeDetalle {
@@ -49,7 +45,9 @@ export interface InformeDetalle {
   estado: string;
   creadoEn: string;
   datos: ReporteDatos;
-  incidencias: IncidenciaResumen[];
+  imagenAUrl?: string | null;
+  imagenBUrl?: string | null;
+  comparacionMision?: ComparacionMision | null;
 }
 
 export interface CrearInformeInput {
@@ -70,11 +68,21 @@ export interface CrearInformeInput {
 
 export const informesService = {
   listar: () => http.get<InformeResumen[]>('/api/informes'),
-  listarIncidencias: () => http.get<IncidenciaResumen[]>('/api/incidencias'),
   crear: (datos: CrearInformeInput) =>
     http.post<InformeDetalle>('/api/informes', datos),
+  crearDesdeComparacion: (
+    idMision: number,
+    modo: 'anterior' | 'fecha' | 'favorito' | 'seleccionada',
+    baseId?: number,
+  ) =>
+    http.post<InformeDetalle>(`/api/informes/comparacion/${idMision}`, {
+      modo,
+      baseId,
+    }),
   obtener: (idInforme: number) =>
     http.get<InformeDetalle>(`/api/informes/${idInforme}`),
+  eliminar: (idInforme: number) =>
+    http.delete<void>(`/api/informes/${idInforme}`),
   descargarPdf: async (idInforme: number) => {
     const token = localStorage.getItem(TOKEN_KEY);
     const respuesta = await fetch(

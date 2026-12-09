@@ -18,6 +18,16 @@ public sealed class InformesPublicosController(InformeService informeService) : 
         return Ok(informes.Where(x => x.Estado == "LISTO"));
     }
 
+    [HttpGet("ultimos")]
+    public async Task<ActionResult<IReadOnlyList<InformeResumenDto>>> Ultimos(
+        CancellationToken cancellationToken)
+    {
+        var informes = await informeService.ListarInformesAsync(cancellationToken);
+        return Ok(informes
+            .Where(x => x.Estado == "LISTO")
+            .Take(5));
+    }
+
     [HttpGet("{id:long}")]
     public async Task<ActionResult<InformeDetalleDto>> Obtener(
         long id,

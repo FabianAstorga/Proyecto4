@@ -52,3 +52,10 @@ public sealed record ComparacionYoloDto(
     ResumenYoloDto Resumen,
     IReadOnlyList<CirculoCambioDto> Circulos,
     string ResumenCambios);
+
+public sealed record ConteoVisionDto(
+    int Ancho,
+    int Alto,
+    int Total,
+    IReadOnlyDictionary<string, int> ConteoPorClase,
+    IReadOnlyList<DeteccionYoloDto> Detecciones);

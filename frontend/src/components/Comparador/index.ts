@@ -1,1 +1,0 @@
-export { ImpresionComparacion } from './ImpresionComparacion';

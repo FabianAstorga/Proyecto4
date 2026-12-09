@@ -3,12 +3,11 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
-  ClipboardList,
   Columns2,
   FileText,
-  History,
   Home,
   ImagePlus,
+  Layers,
   LogOut,
   Menu,
   Settings,
@@ -135,36 +134,22 @@ const NAV_ITEMS: NavItem[] = [
     icon: ImagePlus,
   },
   {
-    id: 'incidencias',
-    label: 'Incidencias',
-    path: '/incidencias',
-    icon: ClipboardList,
-  },
-  {
-    id: 'administracion',
-    label: 'Admin',
-    path: '/administracion',
-    icon: Settings,
+    id: 'lotes',
+    label: 'Lotes',
+    path: '/lotes',
+    icon: Layers,
   },
   {
     id: 'comparador',
     label: 'Comparador',
     path: '/comparador',
     icon: Columns2,
-    children: [
-      {
-        label: 'Comparadores',
-        path: '/comparador',
-        description: 'Elegir origen, método, imágenes A y B y revisar cambios.',
-        icon: Columns2,
-      },
-      {
-        label: 'Historial de comparación',
-        path: '/comparaciones',
-        description: 'Consultar las comparaciones realizadas.',
-        icon: History,
-      },
-    ],
+  },
+  {
+    id: 'administracion',
+    label: 'Admin',
+    path: '/administracion',
+    icon: Settings,
   },
   {
     id: 'reportes',

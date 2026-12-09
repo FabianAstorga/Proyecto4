@@ -4,7 +4,7 @@ import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import { ModuloShell } from './ModuloShell';
 import { Navbar } from './Navbar';
 
-const MODULE_ORDER = ['/inicio', '/ingesta', '/incidencias', '/administracion', '/comparador', '/comparaciones', '/reportes'];
+const MODULE_ORDER = ['/inicio', '/ingesta', '/lotes', '/comparador', '/administracion', '/reportes'];
 
 const getDirection = (from: string, to: string) => {
   const fromIndex = MODULE_ORDER.indexOf(from);

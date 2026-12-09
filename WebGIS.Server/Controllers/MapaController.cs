@@ -17,4 +17,13 @@ public sealed class MapaController(MapaService mapaService) : ControllerBase
         var resultado = await mapaService.ObtenerUltimoVueloAsync(cancellationToken);
         return resultado is null ? NotFound() : Ok(resultado);
     }
+
+    [AllowAnonymous]
+    [HttpGet("ultimo-vuelo-publico")]
+    public async Task<ActionResult<UltimoVueloMapaDto>> UltimoVueloPublico(
+        CancellationToken cancellationToken)
+    {
+        var resultado = await mapaService.ObtenerUltimoVueloAsync(cancellationToken);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
 }

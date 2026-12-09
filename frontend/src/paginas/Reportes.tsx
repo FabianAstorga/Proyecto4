@@ -9,9 +9,11 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { ModuloHeader } from '@/components/ModuloHeader';
+import { ComparacionReporte } from '@/components/ComparacionReporte';
 import {
   informesService,
   type InformeDetalle,
@@ -29,10 +31,10 @@ export const Reportes = () => {
   const [detalle, setDetalle] = useState<InformeDetalle | null>(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [busqueda, setBusqueda] = useState('');
-  const [sectorFiltro, setSectorFiltro] = useState('');
   const [pagina, setPagina] = useState(1);
   const [descargando, setDescargando] = useState(false);
   const [descargandoId, setDescargandoId] = useState<number | null>(null);
+  const [eliminandoId, setEliminandoId] = useState<number | null>(null);
   const estadosConocidos = useRef<Map<number, string>>(new Map());
 
   const cargar = async (notificar = false) => {
@@ -100,7 +102,7 @@ export const Reportes = () => {
 
   useEffect(() => {
     setPagina(1);
-  }, [busqueda, sectorFiltro]);
+  }, [busqueda]);
 
   useEffect(() => {
     const id = (location.state as { abrirInforme?: number } | null)?.abrirInforme;
@@ -168,20 +170,39 @@ export const Reportes = () => {
     }
   };
 
-  const sectoresDisponibles = Array.from(
-    new Set(informes.map((informe) => informe.sectorCodigo).filter(Boolean)),
-  ).sort();
+  const eliminarInforme = async (informe: InformeResumen | InformeDetalle) => {
+    const confirmado = await ui.confirmar(
+      '¿Eliminar informe?',
+      `Se eliminará ${informe.numero} y su PDF. Esta acción no se puede deshacer.`,
+    );
+    if (!confirmado) return;
+
+    setEliminandoId(informe.idInforme);
+    try {
+      await informesService.eliminar(informe.idInforme);
+      if (detalle?.idInforme === informe.idInforme) setDetalle(null);
+      await cargar();
+      ui.exito('Informe eliminado', informe.numero);
+    } catch (excepcion) {
+      ui.error(
+        excepcion instanceof Error
+          ? excepcion.message
+          : 'No fue posible eliminar el informe.',
+      );
+    } finally {
+      setEliminandoId(null);
+    }
+  };
 
   const filtrados = informes.filter((informe) => {
     const texto = busqueda.trim().toLowerCase();
-    const coincideTexto =
+    return (
       !texto ||
       informe.numero.toLowerCase().includes(texto) ||
       informe.titulo.toLowerCase().includes(texto) ||
       informe.tipo.toLowerCase().includes(texto) ||
-      informe.sectorCodigo.toLowerCase().includes(texto);
-    const coincideSector = !sectorFiltro || informe.sectorCodigo === sectorFiltro;
-    return coincideTexto && coincideSector;
+      informe.sectorCodigo.toLowerCase().includes(texto)
+    );
   });
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
@@ -217,25 +238,14 @@ export const Reportes = () => {
                 className="w-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs font-medium text-slate-700 outline-none focus:border-[#0F766E]"
               />
             </label>
-            <select
-              value={sectorFiltro}
-              onChange={(event) => setSectorFiltro(event.target.value)}
-              className="border border-slate-200 bg-white px-2.5 py-2 text-[9px] font-black uppercase tracking-wider text-slate-600 outline-none focus:border-[#0F766E]"
-            >
-              <option value="">Todos los sectores</option>
-              {sectoresDisponibles.map((sector) => (
-                <option key={sector} value={sector}>
-                  {sector}
-                </option>
-              ))}
-            </select>
             <button
               type="button"
               onClick={() => void cargar()}
-              className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-2 text-[8px] font-black uppercase tracking-wider text-slate-500 hover:border-[#0F766E]/40 hover:text-[#0F766E]"
+              aria-label="Actualizar informes"
+              title="Actualizar informes"
+              className="grid h-9 w-9 place-items-center rounded-full border border-slate-300/70 bg-slate-200/70 text-slate-500 transition-colors hover:bg-slate-300/80"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Actualizar
+              <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
@@ -278,6 +288,11 @@ export const Reportes = () => {
                       <p className="truncate text-sm font-black uppercase tracking-tight text-[#003B5C]">
                         {informe.titulo || 'Informe sin título'}
                       </p>
+                      {informe.resumen && (
+                        <p className="mt-1 line-clamp-2 text-[10px] font-medium leading-relaxed text-slate-500">
+                          {informe.resumen}
+                        </p>
+                      )}
                       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
                         <span className="inline-flex items-center gap-1">
                           <FileText className="h-3 w-3 text-[#0EA5E9]" />
@@ -300,9 +315,6 @@ export const Reportes = () => {
                   </button>
 
                   <div className="flex items-center justify-end gap-2 md:shrink-0">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-                      {informe.totalIncidencias} hallazgos
-                    </span>
                     <button
                       type="button"
                       onClick={() => void descargarInforme(informe)}
@@ -312,6 +324,16 @@ export const Reportes = () => {
                       className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-[#003B5C] transition-colors hover:border-[#0F766E]/40 hover:text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <FileDown className={`h-4 w-4 ${descargandoId === informe.idInforme ? 'animate-pulse' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void eliminarInforme(informe)}
+                      disabled={eliminandoId !== null}
+                      title="Eliminar informe"
+                      aria-label={`Eliminar ${informe.numero}`}
+                      className="grid h-9 w-9 place-items-center rounded-full border border-rose-200 bg-white text-rose-500 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Trash2 className={`h-4 w-4 ${eliminandoId === informe.idInforme ? 'animate-pulse' : ''}`} />
                     </button>
                   </div>
                 </div>
@@ -355,7 +377,7 @@ export const Reportes = () => {
             onClick={() => setDetalle(null)}
             className="absolute inset-0 cursor-default"
           />
-          <article className="relative z-10 w-full max-w-3xl overflow-hidden rounded-3xl border border-white/20 bg-white shadow-[0_30px_80px_rgba(0,0,0,0.35)]">
+          <article className="relative z-10 w-full max-w-6xl overflow-hidden rounded-3xl border border-white/20 bg-white shadow-[0_30px_80px_rgba(0,0,0,0.35)]">
             <header className="flex items-start justify-between gap-4 rounded-t-3xl bg-[#003B5C] px-5 py-4 text-white">
               <div>
                 <p className="text-[8px] font-black uppercase tracking-[0.2em] text-[#7DD3FC]">
@@ -366,6 +388,18 @@ export const Reportes = () => {
                 </h2>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (detalle) void eliminarInforme(detalle);
+                  }}
+                  disabled={eliminandoId !== null || !detalle}
+                  aria-label="Eliminar informe"
+                  title="Eliminar informe"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-rose-300/60 text-rose-100 hover:bg-rose-500/20 hover:text-white disabled:opacity-50"
+                >
+                  <Trash2 className={`h-4 w-4 ${eliminandoId === detalle?.idInforme ? 'animate-pulse' : ''}`} />
+                </button>
                 <button
                   type="button"
                   onClick={() => void descargar()}
@@ -408,7 +442,6 @@ export const Reportes = () => {
                   <Dato etiqueta="Desde" valor={detalle.datos.fechaDesde} />
                   <Dato etiqueta="Hasta" valor={detalle.datos.fechaHasta} />
                   <Dato etiqueta="Destinatario" valor={detalle.datos.destinatario} />
-                  <Dato etiqueta="Elaborado por" valor={detalle.datos.elaboradoPor} />
                 </div>
 
                 <div>
@@ -429,7 +462,11 @@ export const Reportes = () => {
                       {detalle.datos.incluirComparacion ? 'Incluida' : 'No incluida'}
                     </span>
                   </div>
-                  {detalle.datos.comparacion ? (
+                  {detalle.comparacionMision ? (
+                    <ComparacionReporte
+                      comparacion={detalle.comparacionMision}
+                    />
+                  ) : detalle.datos.comparacion ? (
                     <div className="grid gap-2 p-3 text-[10px] md:grid-cols-2">
                       <Dato
                         etiqueta="Módulo"
@@ -488,32 +525,6 @@ export const Reportes = () => {
                   )}
                 </div>
 
-                <div>
-                  <p className="text-[8px] font-black uppercase tracking-[0.18em] text-slate-400">
-                    Incidencias asociadas
-                  </p>
-                  {detalle.incidencias.length === 0 ? (
-                    <p className="mt-1 text-[10px] font-medium text-slate-400">
-                      Sin incidencias asociadas.
-                    </p>
-                  ) : (
-                    <div className="mt-2 grid gap-2 md:grid-cols-2">
-                      {detalle.incidencias.map((incidencia) => (
-                        <div
-                          key={incidencia.idIncidencia}
-                          className="border border-slate-200 bg-white px-3 py-2"
-                        >
-                          <p className="text-[9px] font-black uppercase tracking-wider text-[#003B5C]">
-                            {incidencia.codigoIncidencia}
-                          </p>
-                          <p className="mt-0.5 text-[10px] font-medium text-slate-500">
-                            {incidencia.categoria} · {incidencia.sectorCodigo}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
           </article>

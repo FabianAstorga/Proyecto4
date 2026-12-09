@@ -20,12 +20,14 @@ builder.Services.AddScoped<IngestaService>();
 builder.Services.AddScoped<YoloService>();
 builder.Services.AddScoped<InformeService>();
 builder.Services.AddScoped<AdministracionService>();
-builder.Services.AddScoped<IncidenciaService>();
 builder.Services.AddScoped<InformePdfService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<MapaService>();
 builder.Services.AddScoped<UsuarioAdminService>();
 builder.Services.AddScoped<ComparacionHistorialService>();
+builder.Services.AddScoped<RoiService>();
+builder.Services.AddScoped<MisionService>();
+builder.Services.AddScoped<MisionPdfService>();
 builder.Services.AddHttpClient("yolo", cliente =>
 {
     cliente.BaseAddress = new Uri(

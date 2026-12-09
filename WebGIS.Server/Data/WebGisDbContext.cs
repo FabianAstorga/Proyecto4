@@ -8,6 +8,12 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Sector> Sectores => Set<Sector>();
+    public DbSet<SectorCaptura> SectorCapturas => Set<SectorCaptura>();
+    public DbSet<SectorCapturaRoi> SectorCapturaRois => Set<SectorCapturaRoi>();
+    public DbSet<Mision> Misiones => Set<Mision>();
+    public DbSet<MisionFoto> MisionFotos => Set<MisionFoto>();
+    public DbSet<ConteoCamion> ConteosCamion => Set<ConteoCamion>();
+    public DbSet<FechaEspecial> FechasEspeciales => Set<FechaEspecial>();
     public DbSet<Vuelo> Vuelos => Set<Vuelo>();
     public DbSet<Fotografia> Fotografias => Set<Fotografia>();
     public DbSet<ArchivoRechazado> ArchivosRechazados => Set<ArchivoRechazado>();
@@ -299,6 +305,137 @@ public sealed class WebGisDbContext(DbContextOptions<WebGisDbContext> options)
             entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
             entity.Property(x => x.Modulo).HasColumnName("modulo").HasMaxLength(20).IsRequired();
             entity.Property(x => x.Datos).HasColumnName("datos").HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+        });
+
+        modelBuilder.Entity<SectorCaptura>(entity =>
+        {
+            entity.ToTable("sector_captura");
+            entity.HasKey(x => x.IdCaptura);
+            entity.Property(x => x.IdCaptura)
+                .HasColumnName("id_captura")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdSector).HasColumnName("id_sector");
+            entity.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(50).IsRequired();
+            entity.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Orden).HasColumnName("orden");
+            entity.Property(x => x.Latitud).HasColumnName("latitud");
+            entity.Property(x => x.Longitud).HasColumnName("longitud");
+            entity.Property(x => x.RadioMetros).HasColumnName("radio_metros");
+            entity.Property(x => x.FotosRequeridas).HasColumnName("fotos_requeridas");
+            entity.Property(x => x.Activo).HasColumnName("activo");
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+
+            entity.HasOne(x => x.Sector)
+                .WithMany(x => x.Capturas)
+                .HasForeignKey(x => x.IdSector);
+            entity.HasOne(x => x.Roi)
+                .WithOne(x => x.Captura)
+                .HasForeignKey<SectorCapturaRoi>(x => x.IdCaptura)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SectorCapturaRoi>(entity =>
+        {
+            entity.ToTable("sector_captura_roi");
+            entity.HasKey(x => x.IdRoi);
+            entity.Property(x => x.IdRoi)
+                .HasColumnName("id_roi")
+                .UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdCaptura).HasColumnName("id_captura");
+            entity.Property(x => x.Poligonos)
+                .HasColumnName("poligonos")
+                .HasColumnType("jsonb")
+                .IsRequired();
+            entity.Property(x => x.RutaImagenReferencia)
+                .HasColumnName("ruta_imagen_referencia")
+                .HasMaxLength(500);
+            entity.Property(x => x.RutaPreviewReferencia)
+                .HasColumnName("ruta_preview_referencia")
+                .HasMaxLength(500);
+            entity.Property(x => x.AnchoReferencia).HasColumnName("ancho_referencia");
+            entity.Property(x => x.AltoReferencia).HasColumnName("alto_referencia");
+            entity.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en");
+            entity.Property(x => x.ActualizadoPor).HasColumnName("actualizado_por");
+        });
+
+        modelBuilder.Entity<Mision>(entity =>
+        {
+            entity.ToTable("mision");
+            entity.HasKey(x => x.IdMision);
+            entity.Property(x => x.IdMision).HasColumnName("id_mision").UseIdentityAlwaysColumn();
+            entity.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(60).IsRequired();
+            entity.Property(x => x.Fecha).HasColumnName("fecha");
+            entity.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(x => x.TotalFotos).HasColumnName("total_fotos");
+            entity.Property(x => x.Favorita).HasColumnName("favorita").HasDefaultValue(false);
+            entity.Property(x => x.Notas).HasColumnName("notas").IsRequired();
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+            entity.HasMany(x => x.Fotos).WithOne(x => x.Mision).HasForeignKey(x => x.IdMision).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Conteos).WithOne(x => x.Mision).HasForeignKey(x => x.IdMision).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MisionFoto>(entity =>
+        {
+            entity.ToTable("mision_foto");
+            entity.HasKey(x => x.IdMisionFoto);
+            entity.Property(x => x.IdMisionFoto).HasColumnName("id_mision_foto").UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdMision).HasColumnName("id_mision");
+            entity.Property(x => x.IdCaptura).HasColumnName("id_captura");
+            entity.Property(x => x.IdSector).HasColumnName("id_sector");
+            entity.Property(x => x.NombreArchivo).HasColumnName("nombre_archivo").HasMaxLength(255).IsRequired();
+            entity.Property(x => x.RutaOriginal).HasColumnName("ruta_original").HasMaxLength(500);
+            entity.Property(x => x.RutaPreview).HasColumnName("ruta_preview").HasMaxLength(500);
+            entity.Property(x => x.RutaMiniatura).HasColumnName("ruta_miniatura").HasMaxLength(500);
+            entity.Property(x => x.RutaRoi).HasColumnName("ruta_roi").HasMaxLength(500);
+            entity.Property(x => x.AnchoPx).HasColumnName("ancho_px");
+            entity.Property(x => x.AltoPx).HasColumnName("alto_px");
+            entity.Property(x => x.Latitud).HasColumnName("latitud");
+            entity.Property(x => x.Longitud).HasColumnName("longitud");
+            entity.Property(x => x.FechaCaptura).HasColumnName("fecha_captura");
+            entity.Property(x => x.Metadatos).HasColumnName("metadatos").HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.HashSha256).HasColumnName("hash_sha256").HasColumnType("char(64)");
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+            entity.HasOne(x => x.Captura).WithMany().HasForeignKey(x => x.IdCaptura);
+            entity.HasOne(x => x.Sector).WithMany().HasForeignKey(x => x.IdSector);
+        });
+
+        modelBuilder.Entity<ConteoCamion>(entity =>
+        {
+            entity.ToTable("conteo_camion");
+            entity.HasKey(x => x.IdConteo);
+            entity.Property(x => x.IdConteo).HasColumnName("id_conteo").UseIdentityAlwaysColumn();
+            entity.Property(x => x.IdMision).HasColumnName("id_mision");
+            entity.Property(x => x.IdCaptura).HasColumnName("id_captura");
+            entity.Property(x => x.IdMisionFoto).HasColumnName("id_mision_foto");
+            entity.Property(x => x.Total).HasColumnName("total");
+            entity.Property(x => x.ConContenedor).HasColumnName("con_contenedor");
+            entity.Property(x => x.SinContenedor).HasColumnName("sin_contenedor");
+            entity.Property(x => x.Automatico).HasColumnName("automatico");
+            entity.Property(x => x.Confirmado).HasColumnName("confirmado");
+            entity.Property(x => x.Corregido).HasColumnName("corregido");
+            entity.Property(x => x.Detecciones).HasColumnName("detecciones").HasColumnType("jsonb").IsRequired();
+            entity.Property(x => x.AnchoRoi).HasColumnName("ancho_roi");
+            entity.Property(x => x.AltoRoi).HasColumnName("alto_roi");
+            entity.Property(x => x.Modelo).HasColumnName("modelo").HasMaxLength(100).IsRequired();
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
+            entity.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en");
+            entity.HasOne(x => x.Captura).WithMany().HasForeignKey(x => x.IdCaptura);
+        });
+
+        modelBuilder.Entity<FechaEspecial>(entity =>
+        {
+            entity.ToTable("fecha_especial");
+            entity.HasKey(x => x.IdFecha);
+            entity.Property(x => x.IdFecha).HasColumnName("id_fecha").UseIdentityAlwaysColumn();
+            entity.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Desde).HasColumnName("desde");
+            entity.Property(x => x.Hasta).HasColumnName("hasta");
+            entity.Property(x => x.Color).HasColumnName("color").HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Notas).HasColumnName("notas").IsRequired();
+            entity.Property(x => x.IdUsuario).HasColumnName("id_usuario");
             entity.Property(x => x.CreadoEn).HasColumnName("creado_en");
         });
 

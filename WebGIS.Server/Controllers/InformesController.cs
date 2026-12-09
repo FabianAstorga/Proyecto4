@@ -46,6 +46,36 @@ public sealed class InformesController(
         }
     }
 
+    [HttpPost("comparacion/{idMision:long}")]
+    public async Task<ActionResult<InformeDetalleDto>> CrearComparacion(
+        long idMision,
+        [FromBody] CrearInformeComparacionRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryObtenerUsuario(out var idUsuario))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            return Ok(await informeService.CrearInformeComparacionAsync(
+                idUsuario,
+                User.Identity?.Name ?? "Usuario",
+                idMision,
+                request,
+                cancellationToken));
+        }
+        catch (MisionValidacionException exception)
+        {
+            return BadRequest(new { detail = exception.Message });
+        }
+        catch (InformeValidacionException exception)
+        {
+            return BadRequest(new { detail = exception.Message });
+        }
+    }
+
     [HttpGet("{id:long}")]
     public async Task<ActionResult<InformeDetalleDto>> Obtener(
         long id,
@@ -53,6 +83,22 @@ public sealed class InformesController(
     {
         var informe = await informeService.ObtenerInformeAsync(id, cancellationToken);
         return informe is null ? NotFound() : Ok(informe);
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Eliminar(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await informePdfService.EliminarAsync(id, cancellationToken);
+            return NoContent();
+        }
+        catch (InformeValidacionException exception)
+        {
+            return NotFound(new { detail = exception.Message });
+        }
     }
 
     [HttpGet("{id:long}/pdf")]
@@ -75,26 +121,4 @@ public sealed class InformesController(
         long.TryParse(
             User.FindFirstValue(ClaimTypes.NameIdentifier),
             out idUsuario);
-}
-
-[ApiController]
-[Authorize]
-[Route("api/incidencias")]
-public sealed class IncidenciasController(
-    InformeService informeService,
-    IncidenciaService incidenciaService) : ControllerBase
-{
-    [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<IncidenciaResumenDto>>> Listar(
-        CancellationToken cancellationToken)
-    {
-        return Ok(await informeService.ListarIncidenciasAsync(cancellationToken));
-    }
-
-    [HttpGet("registradas")]
-    public async Task<ActionResult<IReadOnlyList<IncidenciaAdminDto>>> ListarRegistradas(
-        CancellationToken cancellationToken)
-    {
-        return Ok(await incidenciaService.ListarAsync(cancellationToken));
-    }
 }

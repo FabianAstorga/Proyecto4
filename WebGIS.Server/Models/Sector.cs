@@ -9,4 +9,5 @@ public sealed class Sector
     public string Color { get; set; } = "#0F766E";
     public bool Activo { get; set; } = true;
     public ICollection<Vuelo> Vuelos { get; set; } = [];
+    public ICollection<SectorCaptura> Capturas { get; set; } = [];
 }

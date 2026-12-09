@@ -5,10 +5,11 @@ import threading
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image
-from ultralytics import YOLOE
+from ultralytics import YOLOE, YOLO
 
 app = FastAPI(title="EPA YOLOE Service")
 _modelo = None
+_contador = None
 _bloqueo = threading.Lock()
 
 TRADUCCIONES = {
@@ -77,6 +78,13 @@ def obtener_modelo():
     if _modelo is None:
         _modelo = YOLOE(os.getenv("YOLO_MODELO", "yoloe-26s-seg.pt"))
     return _modelo
+
+
+def obtener_contador():
+    global _contador
+    if _contador is None:
+        _contador = YOLO(os.getenv("YOLO_CONTEO_MODELO", "visdrone-yolo26m.pt"))
+    return _contador
 
 
 def traducir_clases(prompt: str):
@@ -228,6 +236,55 @@ def salud():
         "tiles": int(os.getenv("YOLO_TILE", "2")),
         "tamano_maximo": int(os.getenv("YOLO_MAX_SIDE", "6000")),
         "solape": float(os.getenv("YOLO_TILE_OVERLAP", "0.12")),
+    }
+
+
+@app.post("/contar")
+async def contar(imagen: UploadFile = File(...)):
+    contenido = await imagen.read()
+    if not contenido:
+        raise HTTPException(status_code=400, detail="La imagen esta vacia.")
+
+    try:
+        foto = Image.open(io.BytesIO(contenido)).convert("RGB")
+    except Exception as error:
+        raise HTTPException(status_code=400, detail="No fue posible leer la imagen.") from error
+
+    confianza = float(os.getenv("YOLO_CONTEO_CONF", "0.25"))
+    tamano = int(os.getenv("YOLO_CONTEO_IMGSZ", "1280"))
+
+    with _bloqueo:
+        modelo = obtener_contador()
+        resultado = modelo.predict(
+            np.array(foto),
+            conf=confianza,
+            imgsz=tamano,
+            verbose=False,
+        )[0]
+
+    detecciones = []
+    for caja in resultado.boxes:
+        clase = str(resultado.names[int(caja.cls[0])])
+        x1, y1, x2, y2 = [float(valor) for valor in caja.xyxy[0].tolist()]
+        detecciones.append({
+            "clase": clase,
+            "confianza": round(float(caja.conf[0]), 4),
+            "x1": round(x1, 2),
+            "y1": round(y1, 2),
+            "x2": round(x2, 2),
+            "y2": round(y2, 2),
+        })
+
+    conteo = {}
+    for deteccion in detecciones:
+        conteo[deteccion["clase"]] = conteo.get(deteccion["clase"], 0) + 1
+
+    return {
+        "ancho": foto.width,
+        "alto": foto.height,
+        "total": conteo.get("truck", 0),
+        "conteo_por_clase": conteo,
+        "detecciones": detecciones,
     }
 
 

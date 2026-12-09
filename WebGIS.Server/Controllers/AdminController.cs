@@ -25,7 +25,10 @@ public sealed class AdminSectoresController(AdministracionService administracion
     {
         try
         {
-            return Ok(await administracion.GuardarSectorAsync(null, request, cancellationToken));
+            return Ok(await administracion.GuardarSectorAsync(
+                null,
+                request,
+                cancellationToken));
         }
         catch (AdministracionValidacionException exception)
         {
@@ -41,7 +44,10 @@ public sealed class AdminSectoresController(AdministracionService administracion
     {
         try
         {
-            return Ok(await administracion.GuardarSectorAsync(id, request, cancellationToken));
+            return Ok(await administracion.GuardarSectorAsync(
+                id,
+                request,
+                cancellationToken));
         }
         catch (AdministracionValidacionException exception)
         {
@@ -57,6 +63,26 @@ public sealed class AdminSectoresController(AdministracionService administracion
         try
         {
             await administracion.DesactivarSectorAsync(id, cancellationToken);
+            return NoContent();
+        }
+        catch (AdministracionValidacionException exception)
+        {
+            return BadRequest(new { detail = exception.Message });
+        }
+    }
+
+    [HttpPut("{id:long}/capturas/{idCaptura:long}")]
+    public async Task<IActionResult> AsignarCaptura(
+        long id,
+        long idCaptura,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await administracion.AsignarCapturaAsync(
+                id,
+                idCaptura,
+                cancellationToken);
             return NoContent();
         }
         catch (AdministracionValidacionException exception)
