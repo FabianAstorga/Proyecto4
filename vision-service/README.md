@@ -1,60 +1,65 @@
-# Servicio YOLOE
+# Servicio de visión EPA WebGIS
 
-Servicio de deteccion por texto para EPA WebGIS.
+Servicio FastAPI para el preconteo de camiones y la detección semántica heredada de la plataforma EPA WebGIS.
+
+El flujo operativo actual usa **YOLO26m basado en VisDrone** para contar camiones sobre el recorte ROI de cada captura. El endpoint semántico con YOLOE se mantiene como compatibilidad, pero no se usa en la ruta principal del comparador.
 
 ## Requisitos
 
-- Python 3.14
-- Entorno virtual en `.venv`
-- Acceso a internet para descargar el modelo la primera vez
+- Python 3.11+ (probado con 3.14).
+- Entorno virtual en `.venv`.
+- Pesos de modelo en esta carpeta:
 
-## Instalacion
+```text
+visdrone-yolo26m.pt    # preconteo operativo
+yoloe-26s-seg.pt       # endpoint semántico heredado
+mobileclip2_b.ts       # codificador de texto para YOLOE
+```
+
+Los archivos `.pt` y `.ts` están excluidos de Git por tamaño y deben copiarse manualmente en una instalación nueva.
+
+## Instalación
 
 ```powershell
-cd C:\Users\fabia\source\repos\WebGIS\vision-service
+cd vision-service
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Ejecucion
+## Ejecución
 
 ```powershell
-cd C:\Users\fabia\source\repos\WebGIS\vision-service
+cd vision-service
 .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 5330
 ```
 
-## Variables opcionales
+El backend consume este servicio en `http://127.0.0.1:5330` según `WebGIS.Server/appsettings.Development.json`.
+
+## Endpoints
+
+- `GET /salud`: estado del servicio y configuración.
+- `POST /contar`: recibe una imagen y devuelve dimensiones, total de camiones, conteo por clase y detecciones.
+- `POST /detectar`: endpoint semántico heredado con prompt e imagen.
+
+## Variables de entorno
 
 ```text
-YOLO_MODELO         yoloe-26s-seg.pt
-YOLO_CONF           0.12
-YOLO_IMGSZ          1536
-YOLO_TILE           2      # rejilla NxN de recortes para fotos grandes
-YOLO_TILE_OVERLAP   0.12   # solape entre recortes
-YOLO_MAX_SIDE       6000   # limita memoria; 0 desactiva el limite
+YOLO_CONTEO_MODELO=visdrone-yolo26m.pt
+YOLO_CONTEO_CONF=0.25
+YOLO_CONTEO_IMGSZ=1280
 ```
 
-## Endpoint
+Para el endpoint heredado:
 
 ```text
-POST /detectar
+YOLO_MODELO=yoloe-26s-seg.pt
+YOLO_CONF=0.12
+YOLO_IMGSZ=1536
+YOLO_TILE=2
+YOLO_TILE_OVERLAP=0.12
+YOLO_MAX_SIDE=6000
 ```
 
-Formulario:
+## Nota operativa
 
-```text
-prompt   clases separadas por coma
-imagen   archivo de imagen
-```
-
-El resultado incluye ancho, alto y las detecciones con clase, confianza y coordenadas.
-
-Prompt recomendado para el antepuerto:
-
-```text
-camiones con contenedores
-```
-
-El servicio lo traduce internamente a `trucks with shipping containers`.
-
-La primera solicitud descarga el modelo y el codificador de texto. Las siguientes son mas rapidas.
+El preconteo es una propuesta para la revisión humana. No clasifica automáticamente si el camión lleva contenedor ni utiliza el color como criterio de identidad.
